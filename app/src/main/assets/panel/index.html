@@ -1,272 +1,604 @@
 <!doctype html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>CellHost</title>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<link rel="icon" type="image/png" href="/logo.png">
+<title>CellHost — Painel de Controle</title>
 <style>
-:root{--bg:#0D0F12;--ink:#F2F4F8;--card:#161A20;--card2:#1B2028;--line:#272D37;--mut:#9BA3B0;--or:#FF5A1F;--ok:#22C55E;--warn:#F59E0B;--bad:#EF4444}
+:root{
+  --bg:#050608;
+  --bg2:#090B10;
+  --card:#0E1118;
+  --card2:#141923;
+  --line:#1E2534;
+  --line-soft:#171C28;
+  --line-warm:rgba(255,96,24,.42);
+  --ink:#F5F7FA;
+  --mut:#8C96A8;
+  --dim:#5B6578;
+  --flame:#FF4D00;
+  --amber:#FF8C1A;
+  --grad:linear-gradient(135deg,#FF4D00 0%,#FF8C1A 100%);
+  --glow:0 10px 30px -10px rgba(255,77,0,.45);
+  --ok:#22C55E;
+  --ok-t:#4ADE80;
+  --ok-bg:#0F261A;
+  --ok-bd:#1E4B32;
+  --warn:#F59E0B;
+  --warn-t:#FBBF24;
+  --warn-bg:#26180E;
+  --warn-bd:#4D2E16;
+  --bad:#EF4444;
+  --bad-t:#FCA5A5;
+  --bad-bg:#221114;
+  --bad-bd:#532227;
+  --r:16px;
+}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-main,#login{max-width:1060px;margin:0 auto;padding:20px 16px 56px;display:grid;gap:16px}
-#login{max-width:390px;margin-top:10vh}
-h1{margin:0;font-size:26px;letter-spacing:-.02em}h2{margin:0 0 10px;font-size:17px}h3{margin:0 0 8px;font-size:14px;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
+html,body{min-height:100%}
+body{
+  margin:0;
+  background:
+    radial-gradient(ellipse 75% 42% at 50% -8%,rgba(255,82,16,.14),transparent 65%),
+    radial-gradient(circle at 10% 90%,rgba(255,140,26,.05),transparent 45%),
+    var(--bg);
+  color:var(--ink);
+  font:14.5px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  -webkit-font-smoothing:antialiased;
+}
+
+/* ---------- TYPOGRAPHY & HELPERS ---------- */
+h1{margin:0;font-size:21px;font-weight:750;letter-spacing:-.02em}
+h2{margin:0;font-size:16.5px;font-weight:700;letter-spacing:-.01em}
+h3{margin:0 0 8px;font-size:11.5px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.08em}
+.k{color:var(--mut);font-size:13px}
+.dim{color:var(--dim);font-size:12px}
+.v{font-size:24px;font-weight:750;letter-spacing:-.02em;margin-top:4px}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 .bar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
-.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
-.grid2{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
-.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px}
-.subcard{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:14px}
-.k{color:var(--mut);font-size:13px}.v{font-size:24px;font-weight:700;margin-top:4px}
-input[type=range]{width:100%;margin:8px 0 14px;accent-color:var(--or)}
-input[type=password],select,input[type=text],input[type=number],textarea{min-height:42px;font:inherit;border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--bg);color:var(--ink);max-width:100%}
-input[type=password]{width:100%;margin:8px 0 12px}
-textarea{width:100%;resize:vertical;min-height:66px}
-button{font:inherit;cursor:pointer;color:inherit}
-.btn{min-height:44px;border:0;border-radius:11px;background:var(--or);color:#0D0F12;font-weight:700;padding:0 16px;width:100%}
-.btn:disabled,.sbtn:disabled{opacity:.45;cursor:not-allowed}
-.sbtn{min-height:38px;border:1px solid var(--line);background:var(--card2);color:var(--ink);border-radius:10px;padding:0 12px;font-weight:600}
-.sbtn.pri{background:var(--or);color:#0D0F12;border-color:var(--or)}
-.sbtn.ok{background:#132A1E;color:#4ADE80;border-color:#1F4D34}
-.sbtn.bad{background:#2A1416;color:#FCA5A5;border-color:#5B2326}
+.brand{display:flex;align-items:center;gap:12px}
+.logo-img{width:40px;height:40px;border-radius:11px;object-fit:contain;background:#020101;border:1px solid var(--line-warm);box-shadow:0 4px 18px rgba(255,77,0,.22);flex-shrink:0}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(210px,1fr))}
+.grid2{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(310px,1fr))}
+.card{
+  background:linear-gradient(180deg,rgba(20,25,35,.45) 0%,rgba(14,17,24,.95) 100%);
+  background-color:var(--card);
+  border:1px solid var(--line);
+  border-radius:var(--r);
+  padding:20px;
+  box-shadow:0 12px 32px rgba(0,0,0,.35);
+}
+.subcard{
+  background:var(--card2);
+  border:1px solid var(--line);
+  border-radius:13px;
+  padding:14px;
+}
+.hero-card{
+  border-color:var(--line-warm);
+  position:relative;
+  overflow:hidden;
+}
+.hero-card::before{
+  content:"";
+  position:absolute;left:0;right:0;top:0;height:2px;
+  background:var(--grad);
+}
+.row{
+  display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;
+  padding:12px 10px;
+  border-top:1px solid var(--line-soft);
+  border-radius:10px;
+  transition:background .15s;
+}
+.row:hover{background:rgba(255,255,255,.025)}
+.row:first-child{border-top:0}
+
+/* ---------- INPUTS & BUTTONS ---------- */
+input[type=range]{width:100%;margin:8px 0 14px;accent-color:var(--flame);cursor:pointer}
+input[type=checkbox]{accent-color:var(--flame);width:16px;height:16px;vertical-align:middle;cursor:pointer}
+input[type=password],select,input[type=text],input[type=number],textarea{
+  min-height:42px;
+  font:inherit;
+  border:1px solid var(--line);
+  border-radius:11px;
+  padding:8px 13px;
+  background:var(--bg2);
+  color:var(--ink);
+  max-width:100%;
+  transition:border-color .15s,box-shadow .15s;
+}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--amber);box-shadow:0 0 0 3px rgba(255,77,0,.15)}
+input[type=password]{width:100%;margin:8px 0 14px;text-align:center;font-size:20px;letter-spacing:.28em;font-family:ui-monospace,monospace}
+textarea{width:100%;resize:vertical;min-height:68px}
+button{font:inherit;cursor:pointer;color:inherit;transition:transform .08s,filter .15s,background .15s,border-color .15s}
+button:active:not(:disabled){transform:scale(.985)}
+.btn{
+  min-height:46px;
+  border:0;
+  border-radius:12px;
+  background:var(--grad);
+  color:#08090C;
+  font-weight:750;
+  padding:0 18px;
+  width:100%;
+  box-shadow:var(--glow);
+}
+.btn:hover:not(:disabled){filter:brightness(1.07)}
+.btn:disabled,.sbtn:disabled{opacity:.42;cursor:not-allowed;box-shadow:none}
+.sbtn{
+  min-height:38px;
+  border:1px solid var(--line);
+  background:var(--card2);
+  color:var(--ink);
+  border-radius:10px;
+  padding:0 13px;
+  font-weight:600;
+  font-size:13.5px;
+}
+.sbtn:hover:not(:disabled){border-color:#323D54;background:#1A202E}
+.sbtn.pri{background:var(--grad);color:#08090C;border-color:transparent;font-weight:750;box-shadow:0 6px 18px -6px rgba(255,77,0,.45)}
+.sbtn.ok{background:var(--ok-bg);color:var(--ok-t);border-color:var(--ok-bd)}
+.sbtn.bad{background:var(--bad-bg);color:var(--bad-t);border-color:var(--bad-bd)}
 .seg{display:flex;gap:8px;flex-wrap:wrap}
-.seg button{flex:1;min-height:42px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:10px;padding:0 12px;font-weight:600}
-.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:11px 0;border-top:1px solid var(--line)}
-.chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:#222730;color:var(--mut);font-size:12px;font-weight:600}
-.chip.ok{background:#132A1E;color:#4ADE80}.chip.warn{background:#2D1B14;color:#FDBA74}.chip.bad{background:#2A1416;color:#FCA5A5}
-.dot{width:8px;height:8px;border-radius:50%;background:currentColor}
-.badge{display:inline-block;min-width:38px;text-align:center;padding:3px 6px;border-radius:7px;font:700 11px/1.2 ui-monospace,monospace;background:#222730;color:var(--mut)}
-.badge.dir{background:#2D1B14;color:var(--or)}.badge.img{background:#19283B;color:#60A5FA}.badge.txt{background:#1A2D22;color:#4ADE80}.badge.zip{background:#2B2216;color:#FBBF24}.badge.jar{background:#2A1A2E;color:#C084FC}
-#err{color:#FF6B5B;min-height:1.4em;margin:8px 0 0}
-:focus-visible{outline:2px solid var(--or);outline-offset:2px}
-#mlog,#ailog{background:#090B0E;color:#E5E7EB;border:1px solid var(--line);border-radius:12px;padding:12px;height:280px;overflow:auto;font:12.5px/1.5 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;word-break:break-word;margin:10px 0}
-.l-warn{color:#FBBF24}.l-err{color:#F87171}.l-host{color:#FF7A45}
-#aimsgs{background:#090B0E;border:1px solid var(--line);border-radius:12px;padding:14px;height:340px;overflow:auto;display:flex;flex-direction:column;gap:12px;margin:10px 0}
-.msg{padding:10px 13px;border-radius:12px;max-width:90%;white-space:pre-wrap;word-break:break-word;font-size:14.5px}
-.msg.u{align-self:flex-end;background:var(--or);color:#0D0F12;font-weight:500}
-.msg.a{align-self:flex-start;background:var(--card2);border:1px solid var(--line);color:var(--ink)}
-.msg pre{background:#0D0F12;border:1px solid var(--line);padding:10px;border-radius:8px;overflow:auto;font:12.5px/1.4 ui-monospace,monospace;margin:6px 0}
-.msg code{background:#0D0F12;padding:1px 5px;border-radius:5px;font:12.5px ui-monospace,monospace}
+.seg button{
+  flex:1;min-height:42px;
+  border:1px solid var(--line);
+  background:var(--bg2);
+  color:var(--mut);
+  border-radius:11px;
+  padding:0 12px;
+  font-weight:650;
+}
+.seg button[aria-pressed=true]{
+  background:rgba(255,77,0,.14);
+  color:var(--amber);
+  border-color:var(--line-warm);
+}
 form.seg input{flex:3;min-width:0}
-code{background:#222730;color:var(--ink);padding:2px 6px;border-radius:6px;font-size:12.5px;word-break:break-all}
-.tabs{display:flex;gap:8px;flex-wrap:wrap;position:sticky;top:0;z-index:10;background:var(--bg);padding:8px 0;border-bottom:1px solid var(--line)}
-.tabs button{min-height:40px;padding:0 14px;border:1px solid var(--line);background:var(--card);color:var(--mut);border-radius:999px;font-weight:600}
-.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.subtabs{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0;padding-bottom:10px;border-bottom:1px solid var(--line)}
-.subtabs button{min-height:36px;padding:0 12px;border:1px solid var(--line);background:var(--bg);color:var(--mut);border-radius:8px;font-weight:600;font-size:13.5px}
-.subtabs button[aria-selected=true]{background:var(--card2);color:var(--ink);border-color:var(--or)}
-.brand{display:flex;align-items:center;gap:10px}
-.drop{border:2px dashed var(--line);border-radius:12px;padding:18px;text-align:center;color:var(--mut);transition:border-color .15s,background .15s;margin:10px 0}
-.drop.over{border-color:var(--or);background:#1E1714;color:var(--ink)}
-.pbar{height:8px;background:#222730;border-radius:999px;overflow:hidden;margin:6px 0}
-.pbar>div{height:100%;background:var(--or);width:0%;transition:width .2s}
-.crumb{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.crumb button{background:none;border:0;color:var(--or);font-weight:600;padding:2px 4px}
-.modal{position:fixed;inset:0;background:rgba(0,0,0,.78);display:flex;align-items:center;justify-content:center;padding:16px;z-index:50}
-.modal .box{background:var(--card);border:1px solid var(--line);border-radius:16px;max-width:780px;width:100%;max-height:88vh;display:flex;flex-direction:column;padding:18px;gap:12px}
-.modal pre{background:#090B0E;border:1px solid var(--line);border-radius:10px;padding:12px;overflow:auto;margin:0;font:12.5px/1.45 ui-monospace,monospace;white-space:pre-wrap;word-break:break-word;max-height:60vh}
-.modal img,.modal video{max-width:100%;max-height:62vh;border-radius:10px;object-fit:contain;background:#090B0E}
+code{
+  background:var(--bg2);
+  border:1px solid var(--line);
+  color:var(--ink);
+  padding:3px 8px;
+  border-radius:7px;
+  font:12.5px ui-monospace,monospace;
+  word-break:break-all;
+}
+
+/* ---------- CHIPS & BADGES ---------- */
+.chip{
+  display:inline-flex;align-items:center;gap:7px;
+  padding:5px 11px;border-radius:999px;
+  background:var(--card2);border:1px solid var(--line);
+  color:var(--mut);font-size:12px;font-weight:650;
+}
+.chip.ok{background:var(--ok-bg);color:var(--ok-t);border-color:var(--ok-bd)}
+.chip.warn{background:var(--warn-bg);color:var(--warn-t);border-color:var(--warn-bd)}
+.chip.bad{background:var(--bad-bg);color:var(--bad-t);border-color:var(--bad-bd)}
+.dot{width:7px;height:7px;border-radius:50%;background:currentColor;box-shadow:0 0 8px currentColor}
+.badge{
+  display:inline-flex;align-items:center;justify-content:center;
+  min-width:42px;height:28px;padding:0 8px;border-radius:8px;
+  font:750 11px/1 ui-monospace,monospace;
+  background:#191E2B;color:var(--mut);border:1px solid var(--line);
+}
+.badge.dir{background:#25150D;color:var(--amber);border-color:var(--warm-bd,rgba(255,96,24,.35))}
+.badge.img{background:#122136;color:#60A5FA;border-color:#1F3A5E}
+.badge.txt{background:#11261B;color:#4ADE80;border-color:#1E4B32}
+.badge.zip{background:#261E10;color:#FBBF24;border-color:#4D3B19}
+.badge.jar{background:#23152C;color:#C084FC;border-color:#442359}
+
+/* ---------- LOGIN ---------- */
+.login-wrap{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px 16px}
+#login{
+  width:100%;max-width:410px;
+  background:rgba(14,17,24,.94);
+  border:1px solid var(--line);
+  border-radius:22px;
+  padding:28px 24px;
+  box-shadow:0 24px 64px rgba(0,0,0,.65),0 0 80px -25px rgba(255,77,0,.28);
+  position:relative;overflow:hidden;
+}
+#login::before{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:var(--grad)}
+#login .logo-img{width:54px;height:54px;border-radius:14px}
+#err{color:#FCA5A5;min-height:1.4em;margin:10px 0 0;font-size:13px;text-align:center}
+
+/* ---------- WORKSPACE SHELL (SIDEBAR + MAIN) ---------- */
+.shell{display:flex;min-height:100vh;max-width:1380px;margin:0 auto}
+.sidebar{
+  width:248px;flex-shrink:0;
+  background:rgba(9,11,16,.88);
+  border-right:1px solid var(--line);
+  padding:20px 14px;
+  display:flex;flex-direction:column;gap:18px;
+  position:sticky;top:0;height:100vh;
+}
+.side-nav{display:flex;flex-direction:column;gap:6px;flex:1}
+.side-nav button{
+  display:flex;align-items:center;gap:10px;
+  width:100%;min-height:44px;padding:0 14px;
+  border:1px solid transparent;border-radius:12px;
+  background:transparent;color:var(--mut);
+  font-weight:600;text-align:left;
+}
+.side-nav button:hover{background:rgba(255,255,255,.035);color:var(--ink)}
+.side-nav button[aria-selected=true]{
+  background:rgba(255,77,0,.13);
+  border-color:var(--line-warm);
+  color:var(--amber);
+  font-weight:700;
+}
+.side-foot{
+  border-top:1px solid var(--line);
+  padding-top:14px;
+  display:flex;flex-direction:column;gap:10px;
+}
+.workspace{flex:1;min-width:0;padding:22px 24px 56px;display:flex;flex-direction:column;gap:18px}
+.topbar-mob{display:none;background:rgba(9,11,16,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);padding:12px 16px;position:sticky;top:0;z-index:20}
+.tabs-mob{display:none;gap:8px;overflow-x:auto;padding:10px 16px;background:var(--bg2);border-bottom:1px solid var(--line);position:sticky;top:65px;z-index:19}
+.tabs-mob button{white-space:nowrap;min-height:38px;padding:0 14px;border:1px solid var(--line);background:var(--card);color:var(--mut);border-radius:999px;font-weight:650;font-size:13px}
+.tabs-mob button[aria-selected=true]{background:var(--grad);color:#08090C;border-color:transparent}
+
+@media (max-width:900px){
+  .shell{display:block}
+  .sidebar{display:none}
+  .topbar-mob{display:flex;justify-content:space-between;align-items:center;gap:10px}
+  .tabs-mob{display:flex}
+  .workspace{padding:16px 14px 48px}
+}
+
+/* ---------- SUBTABS, CONSOLES, CHAT, MODALS ---------- */
+.subtabs{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.subtabs button{
+  min-height:38px;padding:0 14px;
+  border:1px solid var(--line);background:var(--bg2);
+  color:var(--mut);border-radius:10px;font-weight:650;font-size:13.5px;
+}
+.subtabs button[aria-selected=true]{background:rgba(255,77,0,.14);color:var(--amber);border-color:var(--line-warm)}
+
+.pbar{height:8px;background:#1A202D;border-radius:999px;overflow:hidden;margin:8px 0 2px}
+.pbar>div{height:100%;background:var(--grad);width:0%;border-radius:999px;transition:width .25s ease}
+
+.drop{
+  border:2px dashed #293245;border-radius:13px;padding:20px;text-align:center;
+  color:var(--mut);background:rgba(9,11,16,.55);
+  transition:border-color .15s,background .15s;margin:12px 0;
+}
+.drop.over{border-color:var(--amber);background:rgba(255,77,0,.09);color:var(--ink)}
+.crumb{display:flex;align-items:center;gap:4px;flex-wrap:wrap;background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:4px 10px}
+.crumb button{background:none;border:0;color:var(--amber);font-weight:650;padding:4px 6px;border-radius:6px}
+.crumb button:hover{background:rgba(255,77,0,.1)}
+
+#mlog,#ailog{
+  background:#05070A;color:#E5E7EB;
+  border:1px solid var(--line);border-radius:13px;
+  padding:14px;height:300px;overflow:auto;
+  font:12.5px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  white-space:pre-wrap;word-break:break-word;margin:10px 0;
+}
+.l-warn{color:#FBBF24}.l-err{color:#F87171}.l-host{color:#FF8C1A;font-weight:600}
+
+#aimsgs{
+  background:#06080C;border:1px solid var(--line);border-radius:14px;
+  padding:16px;height:360px;overflow:auto;
+  display:flex;flex-direction:column;gap:12px;margin:12px 0;
+}
+.msg{padding:11px 14px;border-radius:14px;max-width:88%;white-space:pre-wrap;word-break:break-word;font-size:14.5px;line-height:1.5}
+.msg.u{align-self:flex-end;background:var(--grad);color:#08090C;font-weight:600;border-bottom-right-radius:4px}
+.msg.a{align-self:flex-start;background:var(--card2);border:1px solid var(--line);color:var(--ink);border-bottom-left-radius:4px}
+.msg pre{background:#06080C;border:1px solid var(--line);padding:10px;border-radius:9px;overflow:auto;font:12.5px/1.45 ui-monospace,monospace;margin:8px 0}
+.msg code{background:#06080C;padding:2px 6px;border-radius:5px;font:12.5px ui-monospace,monospace}
+
+.modal{position:fixed;inset:0;background:rgba(2,3,5,.82);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:16px;z-index:50}
+.modal .box{background:var(--card);border:1px solid var(--line);border-radius:18px;max-width:800px;width:100%;max-height:88vh;display:flex;flex-direction:column;padding:18px;gap:12px;box-shadow:0 24px 64px rgba(0,0,0,.7)}
+.modal pre{background:#06080C;border:1px solid var(--line);border-radius:11px;padding:14px;overflow:auto;margin:0;font:12.5px/1.5 ui-monospace,monospace;white-space:pre-wrap;word-break:break-word;max-height:60vh}
+.modal img,.modal video{max-width:100%;max-height:62vh;border-radius:11px;object-fit:contain;background:#06080C}
+:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
 [hidden]{display:none!important}
-</style></head><body>
-<form id="login" class="card" hidden>
-<div class="brand"><svg width="36" height="36" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#0D0F12" stroke="#272D37" stroke-width="2"/><rect x="19" y="10" width="26" height="44" rx="5.5" fill="none" stroke="#F2F4F8" stroke-width="3.6"/><line x1="25" y1="25" x2="39" y2="25" stroke="#F2F4F8" stroke-width="3.2" stroke-linecap="round"/><line x1="25" y1="39" x2="39" y2="39" stroke="#F2F4F8" stroke-width="3.2" stroke-linecap="round"/><circle cx="32" cy="32" r="4" fill="#FF5A1F"/></svg><div><h1>CellHost</h1><div class="k">Servidor local no celular</div></div></div>
-<p class="k" style="margin-top:12px">Digite o PIN exibido no app CellHost no celular.</p>
-<label for="pin">PIN</label><input id="pin" type="password" inputmode="numeric" autocomplete="off">
-<button class="btn" type="submit">Entrar</button><p id="err" role="alert"></p>
-</form>
+</style>
+</head>
+<body>
 
-<main id="app" hidden>
-<div class="bar"><div class="brand"><svg width="38" height="38" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#0D0F12" stroke="#272D37" stroke-width="2"/><rect x="19" y="10" width="26" height="44" rx="5.5" fill="none" stroke="#F2F4F8" stroke-width="3.6"/><line x1="25" y1="25" x2="39" y2="25" stroke="#F2F4F8" stroke-width="3.2" stroke-linecap="round"/><line x1="25" y1="39" x2="39" y2="39" stroke="#F2F4F8" stroke-width="3.2" stroke-linecap="round"/><circle cx="32" cy="32" r="4" fill="#FF5A1F"/></svg><div><h1>CellHost</h1><div class="k" id="dev"></div></div></div><span class="chip" id="hubpill">Conectado</span></div>
-
-<nav class="tabs" id="ptabs" aria-label="Seções">
-<button data-tab="overview" aria-selected="true">Visão geral</button>
-<button data-tab="files">Arquivos</button>
-<button data-tab="mc">Minecraft Host</button>
-<button data-tab="ai">IA local</button>
-<button data-tab="all">Tudo</button>
-</nav>
-
-<div class="grid" data-sec="overview">
-<div class="card"><div class="k">Memória livre</div><div class="v" id="ram"></div></div>
-<div class="card"><div class="k">CPU do CellHost</div><div class="v" id="cpu"></div></div>
-<div class="card"><div class="k">Bateria &amp; Temperatura</div><div class="v" id="bat"></div></div>
+<div class="login-wrap" id="loginWrap">
+  <form id="login">
+    <div class="brand">
+      <img class="logo-img" src="/logo.png" alt="Logo CellHost">
+      <div>
+        <h1>CellHost</h1>
+        <div class="k">Host móvel &amp; servidores locais</div>
+      </div>
+    </div>
+    <p class="k" style="margin:18px 0 8px">Digite o PIN exibido no aplicativo CellHost no aparelho.</p>
+    <label for="pin" class="k">PIN de acesso</label>
+    <input id="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="••••••">
+    <button class="btn" type="submit">Desbloquear painel</button>
+    <p id="err" role="alert"></p>
+  </form>
 </div>
 
-<div class="grid2" data-sec="overview">
-<div class="card"><h2>Recursos e proteção</h2>
-<label for="r" id="rl"></label><input id="r" type="range">
-<label for="c" id="cl"></label><input id="c" type="range">
-<label for="t" id="tl"></label><input id="t" type="range" min="35" max="60">
-<label for="b" id="bl"></label><input id="b" type="range" min="0" max="50" step="5">
-<div class="seg" id="seg"><button data-m="eco">Econômico</button><button data-m="balanced">Equilibrado</button><button data-m="max">Máximo</button></div>
-<p><label class="k"><input type="checkbox" id="keep"> Manter CPU e Wi-Fi ativos em segundo plano</label></p>
-<p class="k">GPU: sem root o Android não permite limitar.</p></div>
-<div class="card"><h2>Servidores</h2><div id="mods"></div></div>
-</div>
+<div id="app" hidden>
+  <!-- Mobile Header & Nav -->
+  <header class="topbar-mob">
+    <div class="brand">
+      <img class="logo-img" src="/logo.png" alt="Logo CellHost">
+      <div><h1>CellHost</h1><div class="dim" id="devMob"></div></div>
+    </div>
+    <span class="chip" id="hubpillMob">Conectado</span>
+  </header>
+  <nav class="tabs-mob" id="ptabsMob" aria-label="Seções móvel">
+    <button data-tab="overview" aria-selected="true">Visão geral</button>
+    <button data-tab="files">Arquivos</button>
+    <button data-tab="mc">Minecraft Host</button>
+    <button data-tab="ai">IA local</button>
+    <button data-tab="all">Tudo</button>
+  </nav>
 
-<!-- ARQUIVOS -->
-<div class="card" id="files" data-sec="files">
-<div class="bar"><div><h2>Arquivos</h2><div class="k" id="froot"></div></div><label class="k"><input type="checkbox" id="fon"> Servidor ligado</label></div>
-<div id="fspace" style="margin:10px 0"><div class="bar"><span class="k" id="fspacetxt"></span><span class="k" id="fcount"></span></div><div class="pbar"><div id="fspacebar"></div></div></div>
-<div class="bar" style="margin-bottom:8px">
-<div class="crumb" id="crumb"></div>
-<div class="seg" style="flex:none"><button class="sbtn" id="mk">+ Nova pasta</button><button class="sbtn pri" id="up">Enviar arquivos</button></div>
-</div>
-<div class="bar" style="margin-bottom:8px">
-<input id="fsearch" type="text" placeholder="Buscar nesta pasta..." style="flex:2;min-width:180px">
-<select id="fsort"><option value="name">Ordenar: Nome</option><option value="size">Ordenar: Maior tamanho</option><option value="date">Ordenar: Mais recentes</option></select>
-</div>
-<div class="drop" id="fdrop">Arraste e solte arquivos aqui para enviar para a pasta atual</div>
-<div id="fprog" hidden><div class="k" id="fprogtxt"></div><div class="pbar"><div id="fprogbar"></div></div></div>
-<input type="file" id="fin" multiple hidden>
-<div id="flist"></div>
-</div>
+  <div class="shell">
+    <!-- Desktop Sidebar -->
+    <aside class="sidebar">
+      <div class="brand" style="padding:4px 6px">
+        <img class="logo-img" src="/logo.png" alt="Logo CellHost">
+        <div>
+          <h1>CellHost</h1>
+          <div class="dim">Painel LAN</div>
+        </div>
+      </div>
 
-<!-- MINECRAFT HOST -->
-<div class="card" id="mc" data-sec="mc">
-<div class="bar"><div class="brand"><h2>Minecraft Host</h2><span class="chip" id="mst"></span></div><span class="k" id="mmeta"></span></div>
-<p class="k" id="mmsg" role="status"></p>
+      <nav class="side-nav" id="ptabs" aria-label="Navegação principal">
+        <button data-tab="overview" aria-selected="true">◆ &nbsp;Visão geral</button>
+        <button data-tab="files">◫ &nbsp;Arquivos</button>
+        <button data-tab="mc">❖ &nbsp;Minecraft Host</button>
+        <button data-tab="ai">✦ &nbsp;IA local</button>
+        <button data-tab="all">⊞ &nbsp;Tudo</button>
+      </nav>
 
-<div id="minst" class="subcard">
-<h3>Instalar ou atualizar PaperMC</h3>
-<div class="bar"><label class="k">Versão: <select id="mver"></select></label><label class="k"><input type="checkbox" id="mbed"> Incluir suporte Bedrock (Geyser + Floodgate)</label></div>
-<button class="btn" id="mins" style="margin-top:10px">Instalar servidor</button>
-<p class="k" style="margin-bottom:0">Celulares antigos rodam melhor a 1.20 ou 1.21. O primeiro download leva alguns minutos.</p>
-</div>
+      <div class="side-foot">
+        <div class="bar"><span class="dim">Status</span><span class="chip" id="hubpill">Conectado</span></div>
+        <div class="k mono" id="dev" style="font-size:11.5px;line-height:1.4"></div>
+        <button class="sbtn" id="logoutBtn" type="button">Bloquear painel</button>
+      </div>
+    </aside>
 
-<div id="mctl" hidden>
-<div id="meulabox" class="subcard" style="margin-bottom:12px"><label class="k"><input type="checkbox" id="meula"> Aceito o EULA da Mojang (aka.ms/MinecraftEULA) para iniciar o servidor</label></div>
+    <!-- Main Workspace -->
+    <main class="workspace">
+      <!-- OVERVIEW METRICS -->
+      <div class="grid" data-sec="overview">
+        <div class="card hero-card">
+          <h3>Memória livre</h3>
+          <div class="v" id="ram">-</div>
+          <div class="pbar"><div id="rambar"></div></div>
+          <div class="dim" id="ramSub" style="margin-top:4px">RAM do aparelho</div>
+        </div>
+        <div class="card">
+          <h3>CPU do CellHost</h3>
+          <div class="v" id="cpu">-</div>
+          <div class="pbar"><div id="cpubar"></div></div>
+          <div class="dim" style="margin-top:4px">Uso em segundo plano</div>
+        </div>
+        <div class="card">
+          <h3>Bateria &amp; Temperatura</h3>
+          <div class="v" id="bat">-</div>
+          <div class="pbar"><div id="batbar"></div></div>
+          <div class="dim" id="batSub" style="margin-top:4px">Monitoramento térmico</div>
+        </div>
+      </div>
 
-<div class="grid" style="margin-bottom:12px">
-<div class="subcard"><div class="k">Endereço Java Edition</div><div class="bar" style="margin-top:4px"><code id="mipjava">-</code><button class="sbtn" id="mcpjava">Copiar IP</button></div></div>
-<div class="subcard"><div class="k">Endereço Bedrock (UDP)</div><div class="bar" style="margin-top:4px"><code id="mipbed">-</code><button class="sbtn" id="mbb">Ativar Bedrock</button></div></div>
-<div class="subcard"><div class="k">Recursos &amp; Uptime</div><div class="v" style="font-size:17px" id="muptime">-</div><div class="k" id="mres"></div></div>
-</div>
+      <div class="grid2" data-sec="overview">
+        <div class="card">
+          <div class="bar" style="margin-bottom:12px"><h2>Recursos &amp; Proteção</h2><span class="chip">Tempo real</span></div>
+          <label for="r" id="rl" class="k"></label><input id="r" type="range">
+          <label for="c" id="cl" class="k"></label><input id="c" type="range">
+          <label for="t" id="tl" class="k"></label><input id="t" type="range" min="35" max="60">
+          <label for="b" id="bl" class="k"></label><input id="b" type="range" min="0" max="50" step="5">
+          <h3 style="margin-top:6px">Modo de energia</h3>
+          <div class="seg" id="seg"><button data-m="eco">Econômico</button><button data-m="balanced">Equilibrado</button><button data-m="max">Máximo</button></div>
+          <p style="margin-bottom:6px"><label class="k"><input type="checkbox" id="keep"> Manter CPU e Wi-Fi ativos em segundo plano</label></p>
+          <p class="dim" style="margin:0">GPU: sem root o Android não permite limitar.</p>
+        </div>
+        <div class="card">
+          <div class="bar" style="margin-bottom:10px"><h2>Serviços no aparelho</h2><span class="dim">Clique para abrir</span></div>
+          <div id="mods"></div>
+        </div>
+      </div>
 
-<div class="seg" style="margin-bottom:12px">
-<button class="sbtn ok" id="mgo">▶ Iniciar</button>
-<button class="sbtn" id="mre">↻ Reiniciar</button>
-<button class="sbtn bad" id="mhalt">■ Parar</button>
-<button class="sbtn" id="mbk">Backup do mundo</button>
-</div>
+      <!-- ARQUIVOS -->
+      <section class="card" id="files" data-sec="files">
+        <div class="bar">
+          <div><h2>Arquivos &amp; Drive LAN</h2><div class="k mono" id="froot"></div></div>
+          <label class="chip"><input type="checkbox" id="fon"> Servidor ligado</label>
+        </div>
+        <div id="fspace" class="subcard" style="margin:12px 0">
+          <div class="bar"><span class="k" id="fspacetxt">Calculando espaço...</span><span class="chip" id="fcount">0 itens</span></div>
+          <div class="pbar"><div id="fspacebar"></div></div>
+        </div>
+        <div class="bar" style="margin-bottom:10px">
+          <div class="crumb" id="crumb"></div>
+          <div class="seg" style="flex:none"><button class="sbtn" id="mk">+ Nova pasta</button><button class="sbtn pri" id="up">Enviar arquivos</button></div>
+        </div>
+        <div class="bar" style="margin-bottom:8px">
+          <input id="fsearch" type="text" placeholder="Buscar nesta pasta..." style="flex:2;min-width:190px">
+          <select id="fsort"><option value="name">Ordenar: Nome</option><option value="size">Ordenar: Maior tamanho</option><option value="date">Ordenar: Mais recentes</option></select>
+        </div>
+        <div class="drop" id="fdrop">Arraste e solte arquivos aqui para enviar para a pasta atual</div>
+        <div id="fprog" hidden style="margin-bottom:10px"><div class="k" id="fprogtxt"></div><div class="pbar"><div id="fprogbar"></div></div></div>
+        <input type="file" id="fin" multiple hidden>
+        <div id="flist"></div>
+      </section>
 
-<div class="subcard" style="margin-bottom:12px">
-<div class="bar"><h3 style="margin:0" id="mpltitle">Jogadores online (0)</h3><button class="sbtn" id="mplist">Atualizar</button></div>
-<div id="mplayers" class="seg" style="margin-top:8px"><span class="k">Nenhum jogador conectado.</span></div>
-</div>
+      <!-- MINECRAFT HOST -->
+      <section class="card hero-card" id="mc" data-sec="mc">
+        <div class="bar">
+          <div class="brand"><h2>Minecraft Host</h2><span class="chip" id="mst"></span></div>
+          <span class="chip mono" id="mmeta"></span>
+        </div>
+        <p class="k" id="mmsg" role="status"></p>
 
-<div class="subtabs" id="mctabs">
-<button data-mt="console" aria-selected="true">Console</button>
-<button data-mt="plugins">Plugins</button>
-<button data-mt="backups">Backups</button>
-<button data-mt="config">Configurações</button>
-<button data-mt="version">Versão</button>
-</div>
+        <div id="minst" class="subcard">
+          <h3>Instalar ou atualizar PaperMC</h3>
+          <div class="bar"><label class="k">Versão: <select id="mver"></select></label><label class="k"><input type="checkbox" id="mbed"> Incluir suporte Bedrock (Geyser + Floodgate)</label></div>
+          <button class="btn" id="mins" style="margin-top:12px">Instalar servidor PaperMC</button>
+          <p class="dim" style="margin:10px 0 0">Aparelhos antigos rodam melhor a 1.20 ou 1.21. O primeiro download pode levar alguns minutos.</p>
+        </div>
 
-<div data-msec="console">
-<div class="bar"><span class="k">Console ao vivo do Paper</span><label class="k"><input type="checkbox" id="mautoscroll" checked> Rolar automático</label></div>
-<pre id="mlog" aria-label="Console do servidor"></pre>
-<div class="seg" style="margin-bottom:8px" id="mcquick">
-<button type="button" class="sbtn" data-cmd="list">list</button>
-<button type="button" class="sbtn" data-cmd="tps">tps</button>
-<button type="button" class="sbtn" data-cmd="save-all">save-all</button>
-<button type="button" class="sbtn" data-cmd="time set day">Dia</button>
-<button type="button" class="sbtn" data-cmd="weather clear">Sol</button>
-</div>
-<form id="mcmd" class="seg"><input id="mc-in" type="text" placeholder="Digite um comando do servidor (ex.: op NomeJogador)" aria-label="Comando"><button class="sbtn pri">Enviar</button></form>
-</div>
+        <div id="mctl" hidden>
+          <div id="meulabox" class="subcard" style="margin-bottom:12px;border-color:var(--warn-bd);background:var(--warn-bg)">
+            <label class="k" style="color:var(--warn-t)"><input type="checkbox" id="meula"> Aceito o EULA da Mojang (aka.ms/MinecraftEULA) para iniciar o servidor</label>
+          </div>
 
-<div data-msec="plugins" hidden>
-<div class="bar" style="margin-bottom:10px"><div><h3 style="margin:0">Plugins instalados (.jar)</h3><span class="k">Envie plugins Spigot/Paper direto do navegador</span></div><button class="sbtn pri" id="plupbtn">+ Enviar .jar</button></div>
-<input type="file" id="plfin" accept=".jar" multiple hidden>
-<div id="mplugins"></div>
-</div>
+          <div class="grid" style="margin-bottom:12px">
+            <div class="subcard">
+              <h3>Java Edition</h3>
+              <div class="bar" style="margin-top:4px"><code id="mipjava">-</code><button class="sbtn" id="mcpjava">Copiar IP</button></div>
+            </div>
+            <div class="subcard">
+              <h3>Bedrock (UDP)</h3>
+              <div class="bar" style="margin-top:4px"><code id="mipbed">-</code><button class="sbtn" id="mbb">Ativar</button></div>
+            </div>
+            <div class="subcard">
+              <h3>Uptime &amp; Alocação</h3>
+              <div class="v mono" style="font-size:19px" id="muptime">-</div>
+              <div class="dim" id="mres"></div>
+            </div>
+          </div>
 
-<div data-msec="backups" hidden>
-<div class="bar" style="margin-bottom:10px"><div><h3 style="margin:0">Backups dos mundos</h3><span class="k">Arquivos .zip salvos em backups/</span></div><button class="sbtn pri" id="mbk2">Criar backup agora</button></div>
-<div id="mbackups"></div>
-</div>
+          <div class="seg" style="margin-bottom:12px">
+            <button class="sbtn ok" id="mgo">▶ Iniciar</button>
+            <button class="sbtn" id="mre">↻ Reiniciar</button>
+            <button class="sbtn bad" id="mhalt">■ Parar</button>
+            <button class="sbtn" id="mbk">Backup do mundo</button>
+          </div>
 
-<div data-msec="config" hidden>
-<div id="mprops" class="grid2"></div>
-<button class="btn" id="mpsave" style="margin-top:12px">Salvar server.properties</button>
-<p class="k">Reinicie o servidor após salvar para aplicar alterações.</p>
-<p><label class="k"><input type="checkbox" id="maut1"> Ligar o CellHost quando o celular reiniciar</label></p>
-<p><label class="k"><input type="checkbox" id="maut2"> Iniciar o Minecraft junto com o hub</label></p>
-</div>
+          <div class="subcard" style="margin-bottom:12px">
+            <div class="bar"><h3 style="margin:0" id="mpltitle">Jogadores online (0)</h3><button class="sbtn" id="mplist">Atualizar</button></div>
+            <div id="mplayers" class="seg" style="margin-top:8px"><span class="k">Nenhum jogador conectado.</span></div>
+          </div>
 
-<div data-msec="version" hidden>
-<div class="subcard"><h3>Trocar ou atualizar versão</h3>
-<div class="bar"><select id="mver2"></select><button class="sbtn pri" id="mins2">Atualizar Paper</button></div>
-</div></div>
-</div>
-</div>
+          <div class="subtabs" id="mctabs">
+            <button data-mt="console" aria-selected="true">Console</button>
+            <button data-mt="plugins">Plugins (.jar)</button>
+            <button data-mt="backups">Backups (.zip)</button>
+            <button data-mt="config">Configurações</button>
+            <button data-mt="version">Versão</button>
+          </div>
 
-<!-- IA LOCAL -->
-<div class="card" id="ai" data-sec="ai">
-<div class="bar"><div class="brand"><h2>IA local (llama.cpp)</h2><span class="chip" id="aist"></span></div><span class="k" id="aimodelchip"></span></div>
-<p class="k" id="aimsg" role="status"></p>
+          <div data-msec="console">
+            <div class="bar"><span class="k">Console ao vivo do Paper</span><label class="k"><input type="checkbox" id="mautoscroll" checked> Rolar automático</label></div>
+            <pre id="mlog" aria-label="Console do servidor"></pre>
+            <div class="seg" style="margin-bottom:10px" id="mcquick">
+              <button type="button" class="sbtn" data-cmd="list">list</button>
+              <button type="button" class="sbtn" data-cmd="tps">tps</button>
+              <button type="button" class="sbtn" data-cmd="save-all">save-all</button>
+              <button type="button" class="sbtn" data-cmd="time set day">Dia</button>
+              <button type="button" class="sbtn" data-cmd="weather clear">Sol</button>
+            </div>
+            <form id="mcmd" class="seg"><input id="mc-in" type="text" placeholder="Digite um comando (ex.: op NomeJogador)" aria-label="Comando"><button class="sbtn pri">Enviar</button></form>
+          </div>
 
-<div id="aiinst" class="subcard">
-<button class="btn" id="aiins">Instalar motor de IA (llama.cpp)</button>
-<p class="k" id="aisup" style="margin-bottom:0">Roda modelos GGUF offline direto no celular (necessita aparelho 64 bits arm64).</p>
-</div>
+          <div data-msec="plugins" hidden>
+            <div class="bar" style="margin-bottom:10px"><div><h3 style="margin:0">Plugins instalados</h3><span class="k">Envie arquivos .jar compatíveis com Paper/Spigot</span></div><button class="sbtn pri" id="plupbtn">+ Enviar .jar</button></div>
+            <input type="file" id="plfin" accept=".jar" multiple hidden>
+            <div id="mplugins"></div>
+          </div>
 
-<div id="aictl" hidden>
-<div class="subtabs" id="aitabs">
-<button data-at="chat" aria-selected="true">Chat</button>
-<button data-at="models">Modelos (.gguf)</button>
-<button data-at="api">API /v1 &amp; Console</button>
-</div>
+          <div data-msec="backups" hidden>
+            <div class="bar" style="margin-bottom:10px"><div><h3 style="margin:0">Backups dos mundos</h3><span class="k">Compactados em backups/</span></div><button class="sbtn pri" id="mbk2">Criar backup agora</button></div>
+            <div id="mbackups"></div>
+          </div>
 
-<div data-aisec="chat">
-<div class="grid" style="margin-bottom:8px">
-<label class="k">Perfil: <select id="aisyspre"><option value="Você é um assistente útil, claro e direto em português.">Assistente geral</option><option value="Você é um engenheiro de software sênior. Responda com código limpo e objetivo.">Programador</option><option value="Resuma textos em tópicos curtos e claros em português.">Resumidor</option><option value="custom">Personalizado</option></select></label>
-<label class="k">Criatividade (temp): <span id="aitempv">0.7</span><input id="aitemp" type="range" min="0" max="1.5" step="0.1" value="0.7" style="margin:4px 0"></label>
-<label class="k">Máx. tokens: <select id="aimaxtok"><option value="256">256</option><option value="512">512</option><option value="1024" selected>1024</option><option value="2048">2048</option><option value="4096">4096</option></select></label>
-</div>
-<textarea id="aisys" placeholder="Instrução de sistema (opcional)">Você é um assistente útil, claro e direto em português.</textarea>
-<div id="aimsgs"></div>
-<form id="aiform" class="seg">
-<input id="aiin" type="text" placeholder="Pergunte algo para a IA local..." aria-label="Mensagem">
-<button class="sbtn pri" id="aisend">Enviar</button>
-<button type="button" class="sbtn bad" id="aigenstop" hidden>Parar</button>
-<button type="button" class="sbtn" id="aiexp">Exportar</button>
-<button type="button" class="sbtn" id="aiclr">Limpar</button>
-</form>
-</div>
+          <div data-msec="config" hidden>
+            <div id="mprops" class="grid2"></div>
+            <button class="btn" id="mpsave" style="margin-top:14px">Salvar server.properties</button>
+            <p class="dim">Reinicie o servidor após salvar para aplicar alterações.</p>
+            <p><label class="k"><input type="checkbox" id="maut1"> Ligar o CellHost quando o celular reiniciar</label></p>
+            <p><label class="k"><input type="checkbox" id="maut2"> Iniciar o Minecraft junto com o hub</label></p>
+          </div>
 
-<div data-aisec="models" hidden>
-<div class="subcard" style="margin-bottom:12px">
-<h3>Baixar modelo (.gguf)</h3>
-<div class="seg" style="margin-bottom:8px"><select id="aicat" style="flex:2"></select><button class="sbtn pri" id="aidl">Baixar do catálogo</button></div>
-<div class="seg"><input id="aiurl" type="text" placeholder="Ou cole um link https://...gguf personalizado"><button class="sbtn" id="aidlurl">Baixar URL</button></div>
-</div>
-<div class="bar" style="margin-bottom:8px">
-<h3 style="margin:0">Modelos no aparelho</h3>
-<div class="bar"><label class="k">Contexto: <select id="aictx"><option value="512">512</option><option value="1024">1024</option><option value="2048" selected>2048</option><option value="4096">4096</option><option value="8192">8192</option></select></label><button id="aistop" class="sbtn bad">Descarregar IA</button></div>
-</div>
-<div id="aimodels"></div>
-</div>
+          <div data-msec="version" hidden>
+            <div class="subcard">
+              <h3>Trocar ou atualizar versão</h3>
+              <div class="bar"><select id="mver2"></select><button class="sbtn pri" id="mins2">Atualizar Paper</button></div>
+            </div>
+          </div>
+        </div>
+      </section>
 
-<div data-aisec="api" hidden>
-<div class="subcard" style="margin-bottom:12px">
-<h3>API compatível com OpenAI (/v1)</h3>
-<p><label class="k"><input type="checkbox" id="aiapi"> Ativar endpoint OpenAI na rede local</label></p>
-<div id="aiinfo" class="k" style="display:grid;gap:6px"></div>
-<div class="seg" style="margin-top:10px"><button class="sbtn" id="aicopyurl">Copiar URL</button><button class="sbtn" id="aicopykey">Copiar chave</button><button class="sbtn" id="aikey">Gerar nova chave</button></div>
-<p class="k" style="margin-top:10px">Exemplo curl:</p>
-<pre id="aicurl" style="background:#090B0E;border:1px solid var(--line);border-radius:8px;padding:10px;overflow:auto;font:12px ui-monospace,monospace"></pre>
-<p><label class="k"><input type="checkbox" id="maut3"> Iniciar IA local junto com o CellHost</label></p>
+      <!-- IA LOCAL -->
+      <section class="card hero-card" id="ai" data-sec="ai">
+        <div class="bar">
+          <div class="brand"><h2>IA Local Studio (llama.cpp)</h2><span class="chip" id="aist"></span></div>
+          <span class="chip mono" id="aimodelchip"></span>
+        </div>
+        <p class="k" id="aimsg" role="status"></p>
+
+        <div id="aiinst" class="subcard">
+          <button class="btn" id="aiins">Instalar motor de IA (llama.cpp)</button>
+          <p class="k" id="aisup" style="margin:10px 0 0">Roda modelos GGUF offline direto no celular (necessita aparelho 64 bits arm64).</p>
+        </div>
+
+        <div id="aictl" hidden>
+          <div class="subtabs" id="aitabs">
+            <button data-at="chat" aria-selected="true">Chat</button>
+            <button data-at="models">Modelos (.gguf)</button>
+            <button data-at="api">API /v1 &amp; Console</button>
+          </div>
+
+          <div data-aisec="chat">
+            <div class="grid" style="margin-bottom:10px">
+              <label class="k">Perfil<br><select id="aisyspre" style="width:100%;margin-top:4px"><option value="Você é um assistente útil, claro e direto em português.">Assistente geral</option><option value="Você é um engenheiro de software sênior. Responda com código limpo e objetivo.">Programador</option><option value="Resuma textos em tópicos curtos e claros em português.">Resumidor</option><option value="custom">Personalizado</option></select></label>
+              <label class="k">Criatividade: <span class="mono" style="color:var(--amber)" id="aitempv">0.7</span><input id="aitemp" type="range" min="0" max="1.5" step="0.1" value="0.7" style="margin:10px 0 0"></label>
+              <label class="k">Máx. tokens<br><select id="aimaxtok" style="width:100%;margin-top:4px"><option value="256">256</option><option value="512">512</option><option value="1024" selected>1024</option><option value="2048">2048</option><option value="4096">4096</option></select></label>
+            </div>
+            <textarea id="aisys" placeholder="Instrução de sistema (opcional)">Você é um assistente útil, claro e direto em português.</textarea>
+            <div id="aimsgs"></div>
+            <form id="aiform" class="seg">
+              <input id="aiin" type="text" placeholder="Pergunte algo para a IA local..." aria-label="Mensagem">
+              <button class="sbtn pri" id="aisend">Enviar</button>
+              <button type="button" class="sbtn bad" id="aigenstop" hidden>Parar</button>
+              <button type="button" class="sbtn" id="aiexp">Exportar</button>
+              <button type="button" class="sbtn" id="aiclr">Limpar</button>
+            </form>
+          </div>
+
+          <div data-aisec="models" hidden>
+            <div class="subcard" style="margin-bottom:12px">
+              <h3>Baixar modelo (.gguf)</h3>
+              <div class="seg" style="margin-bottom:8px"><select id="aicat" style="flex:2"></select><button class="sbtn pri" id="aidl">Baixar do catálogo</button></div>
+              <div class="seg"><input id="aiurl" type="text" placeholder="Ou cole um link https://...gguf personalizado"><button class="sbtn" id="aidlurl">Baixar URL</button></div>
+            </div>
+            <div class="bar" style="margin-bottom:8px">
+              <h3 style="margin:0">Modelos no aparelho</h3>
+              <div class="bar"><label class="k">Contexto: <select id="aictx"><option value="512">512</option><option value="1024">1024</option><option value="2048" selected>2048</option><option value="4096">4096</option><option value="8192">8192</option></select></label><button id="aistop" class="sbtn bad">Descarregar IA</button></div>
+            </div>
+            <div id="aimodels"></div>
+          </div>
+
+          <div data-aisec="api" hidden>
+            <div class="subcard" style="margin-bottom:12px">
+              <h3>API compatível com OpenAI (/v1)</h3>
+              <p><label class="k"><input type="checkbox" id="aiapi"> Ativar endpoint OpenAI na rede local</label></p>
+              <div id="aiinfo" class="k" style="display:grid;gap:8px"></div>
+              <div class="seg" style="margin-top:12px"><button class="sbtn" id="aicopyurl">Copiar URL</button><button class="sbtn" id="aicopykey">Copiar chave</button><button class="sbtn" id="aikey">Gerar nova chave</button></div>
+              <p class="k" style="margin-top:12px">Exemplo curl:</p>
+              <pre id="aicurl" style="background:#05070A;border:1px solid var(--line);border-radius:10px;padding:12px;overflow:auto;font:12px ui-monospace,monospace"></pre>
+              <p style="margin-bottom:0"><label class="k"><input type="checkbox" id="maut3"> Iniciar IA local junto com o CellHost</label></p>
+            </div>
+            <h3>Console da IA</h3>
+            <pre id="ailog" aria-label="Console da IA"></pre>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
 </div>
-<h3>Console da IA</h3>
-<pre id="ailog" aria-label="Console da IA"></pre>
-</div>
-</div>
-</div>
-</main>
 
 <div class="modal" id="fmodal" hidden role="dialog" aria-modal="true">
-<div class="box">
-<div class="bar"><strong id="fmtitle">Visualização</strong><div class="seg" style="flex:none"><a id="fmdl" class="sbtn pri" style="display:inline-flex;align-items:center;text-decoration:none">Baixar</a><button class="sbtn" id="fmclose">Fechar</button></div></div>
-<div id="fmbody"></div>
-</div>
+  <div class="box">
+    <div class="bar"><strong id="fmtitle">Visualização</strong><div class="seg" style="flex:none"><a id="fmdl" class="sbtn pri" style="display:inline-flex;align-items:center;text-decoration:none">Baixar</a><button class="sbtn" id="fmclose">Fechar</button></div></div>
+    <div id="fmbody"></div>
+  </div>
 </div>
 
 <script>
@@ -276,28 +608,42 @@ const sz=n=>n<1024?n+' B':n<1048576?(n/1024).toFixed(0)+' KB':n<1073741824?(n/10
 const dt=ms=>ms?new Date(ms).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
 function el(t,txt,cls){const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e}
 function cp(text,btn){if(!navigator.clipboard){prompt('Copie:',text);return}navigator.clipboard.writeText(text).then(()=>{if(btn){const o=btn.textContent;btn.textContent='Copiado!';setTimeout(()=>btn.textContent=o,1400)}})}
-function show(a){$('#login').hidden=a;$('#app').hidden=!a}
+function show(a){$('#loginWrap').hidden=a;$('#app').hidden=!a}
 async function call(p,b){const r=await fetch(p,{method:b?'POST':'GET',headers:{Authorization:'Bearer '+T,'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined});
 if(r.status===401){T=null;sessionStorage.removeItem('t');show(false);throw new Error('401')}return r.json()}
 
 $('#login').onsubmit=async e=>{e.preventDefault();
 const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin:$('#pin').value})});
 const j=await r.json();if(j.token){T=j.token;sessionStorage.setItem('t',T);$('#err').textContent='';$('#pin').value='';show(true);load();mcLoad();aiLoad()}else $('#err').textContent=j.erro||'Erro'};
+$('#logoutBtn').onclick=()=>{T=null;sessionStorage.removeItem('t');show(false)};
 
 function labels(){$('#rl').textContent='Memória para servidores: '+gb(+$('#r').value);$('#cl').textContent='Núcleos: '+$('#c').value+' de '+$('#c').max;$('#tl').textContent='Pausar acima de '+$('#t').value+' °C';const bv=+$('#b').value;$('#bl').textContent='Pausar se bateria abaixo de: '+(bv?bv+'%':'desativado')}
+function setChip(elm,txt,cls){elm.textContent='';elm.className='chip '+cls;elm.append(el('span',null,'dot'),txt)}
 function render(s){
 lastStatus=s;
-$('#dev').textContent=s.device+' · Android '+s.android+' · '+s.ip;
-$('#hubpill').textContent=s.paused?'Pausado':'Online';$('#hubpill').className='chip '+(s.paused?'warn':'ok');
-$('#ram').textContent=gb(s.ramFreeMb)+' / '+gb(s.ramTotalMb);$('#cpu').textContent=s.cpuHub+'%';
+const devStr=s.device+' · Android '+s.android+' · '+s.ip;
+$('#dev').textContent=devStr;$('#devMob').textContent=s.ip;
+setChip($('#hubpill'),s.paused?'Pausado':'Online',s.paused?'warn':'ok');
+setChip($('#hubpillMob'),s.paused?'Pausado':'Online',s.paused?'warn':'ok');
+$('#ram').textContent=gb(s.ramFreeMb)+' / '+gb(s.ramTotalMb);
+const ramUsedPct=s.ramTotalMb?Math.min(100,Math.max(0,Math.round((s.ramTotalMb-s.ramFreeMb)*100/s.ramTotalMb))):0;
+$('#rambar').style.width=ramUsedPct+'%';
+$('#ramSub').textContent=ramUsedPct+'% em uso no sistema';
+$('#cpu').textContent=s.cpuHub+'%';$('#cpubar').style.width=Math.min(100,s.cpuHub)+'%';
 $('#bat').textContent=s.battery.level+'% · '+s.battery.tempC+' °C'+(s.battery.charging?' ⚡':'');
-$('#fon').checked=s.filesEnabled;$('#keep').checked=s.config.keepAwake;$('#maut1').checked=s.config.autoStartHub;$('#maut2').checked=s.config.mcAutoStart;$('#maut3').checked=s.config.aiAutoStart;$('#aiapi').checked=s.config.aiApi;$('#froot').textContent='Pasta no celular: '+s.filesRoot;
+$('#batbar').style.width=Math.min(100,s.battery.level)+'%';
+$('#batSub').textContent=s.battery.charging?'Conectado ao carregador':'Na bateria';
+$('#fon').checked=s.filesEnabled;$('#keep').checked=s.config.keepAwake;$('#maut1').checked=s.config.autoStartHub;$('#maut2').checked=s.config.mcAutoStart;$('#maut3').checked=s.config.aiAutoStart;$('#aiapi').checked=s.config.aiApi;$('#froot').textContent=s.filesRoot;
 if(!window.fl&&s.filesEnabled){window.fl=1;lsf('')}
 if(!busy){const r=$('#r'),c=$('#c'),t=$('#t'),b=$('#b');r.min=256;r.step=256;r.max=s.ramTotalMb;r.value=s.config.ramMb;
 c.min=1;c.max=s.cores;c.value=s.config.cores;t.value=s.config.tempLimitC;b.value=s.config.minBatteryPct||0;labels()}
 document.querySelectorAll('#seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===s.config.mode));
-const m=$('#mods');m.textContent='';s.modules.forEach(x=>{const d=el('div',null,'row');
-const a=el('span',x.name);const c=el('span',x.available?'Disponível':'Etapa '+x.stage,'chip '+(x.available?'ok':''));
+const m=$('#mods');m.textContent='';
+const tabMap={files:'files',mc:'mc',ai:'ai'};
+s.modules.forEach(x=>{const d=el('div',null,'row');
+const a=el('span',x.name);a.style.fontWeight='600';
+const c=el('span',x.available?'Disponível':'Etapa '+x.stage,'chip '+(x.available?'ok':''));
+if(tabMap[x.id]){d.style.cursor='pointer';d.onclick=()=>setTab(tabMap[x.id])}
 d.append(a,c);m.append(d)})}
 function load(){if(T)call('/api/status').then(render).catch(()=>{})}
 function save(o){call('/api/config',o).then(render).finally(()=>busy=0)}
@@ -306,7 +652,7 @@ e.oninput=()=>{busy=1;labels()};e.onchange=()=>save({[k]:+e.value})});
 $('#keep').onchange=e=>save({keepAwake:e.target.checked});
 document.querySelectorAll('#seg button').forEach(b=>b.onclick=()=>save({mode:b.dataset.m}));
 
-// ---------- ARQUIVOS AMIGÁVEL ----------
+// ---------- ARQUIVOS ----------
 let cur='',fItems=[];
 function fBadge(x){if(x.dir)return['DIR','dir'];const ext=x.name.split('.').pop().toLowerCase();
 if(['png','jpg','jpeg','gif','webp','bmp'].includes(ext))return['IMG','img'];
@@ -325,9 +671,9 @@ if(!list.length){l.append(el('p',q?'Nenhum arquivo corresponde à busca.':'Esta 
 list.forEach(x=>{
 const full=(cur?cur+'/':'')+x.name,r=el('div',null,'row'),left=el('div',null,'brand'),[bt,bc]=fBadge(x);
 left.append(el('span',bt,'badge '+bc));
-const n=el('button',x.name);n.style.cssText='background:none;border:0;padding:0;text-align:left;font-weight:'+(x.dir?700:500);
+const n=el('button',x.name);n.style.cssText='background:none;border:0;padding:0;text-align:left;font-weight:'+(x.dir?700:550)+';color:var(--ink)';
 n.onclick=()=>x.dir?lsf(full):openPreview(x,full);
-const info=el('span',(x.dir?'Pasta':sz(x.size))+(x.modified?' · '+dt(x.modified):''),'k');
+const info=el('span',(x.dir?'Pasta':sz(x.size))+(x.modified?' · '+dt(x.modified):''),'dim');
 const txtBox=el('div');txtBox.append(n,document.createElement('br'),info);left.append(txtBox);
 const acts=el('div',null,'seg');acts.style.flex='none';
 if(!x.dir){
@@ -359,7 +705,7 @@ fItems=j.items;
 if(j.totalMb){const used=Math.max(0,j.totalMb-j.freeMb),pct=Math.min(100,Math.round(used*100/j.totalMb));
 $('#fspacetxt').textContent=gb(j.freeMb)+' livres de '+gb(j.totalMb);$('#fspacebar').style.width=pct+'%'}
 const cb=$('#crumb');cb.textContent='';const rootBtn=el('button','Início');rootBtn.onclick=()=>lsf('');cb.append(rootBtn);
-if(j.path){let acc='';j.path.split('/').forEach(seg=>{cb.append(el('span','/','k'));acc=acc?acc+'/'+seg:seg;const target=acc;const b=el('button',seg);b.onclick=()=>lsf(target);cb.append(b)})}
+if(j.path){let acc='';j.path.split('/').forEach(seg=>{cb.append(el('span','/','dim'));acc=acc?acc+'/'+seg:seg;const target=acc;const b=el('button',seg);b.onclick=()=>lsf(target);cb.append(b)})}
 renderFiles()}
 $('#fsearch').oninput=renderFiles;$('#fsort').onchange=renderFiles;
 $('#mk').onclick=async()=>{const v=prompt('Nome da pasta');if(v){await call('/api/files/mkdir',{path:cur,name:v});lsf(cur)}};
@@ -402,13 +748,13 @@ i.dataset.k=k;w.append(lbl,i);box.append(w)})}
 async function mcPlugins(){const j=await call('/api/mc/plugins');const box=$('#mplugins');box.textContent='';
 if(!j.plugins.length){box.append(el('p','Nenhum plugin .jar instalado.','k'));return}
 j.plugins.forEach(p=>{const r=el('div',null,'row'),left=el('div',null,'brand');
-left.append(el('span','JAR','badge jar'),el('span',p.name),el('span',sz(p.size),'k'));
+left.append(el('span','JAR','badge jar'),el('span',p.name),el('span',sz(p.size),'dim'));
 const dl=el('button','Excluir','sbtn bad');dl.onclick=()=>{if(confirm('Excluir plugin '+p.name+'?'))call('/api/mc/plugins/delete',{name:p.name}).then(mcPlugins)};
 r.append(left,dl);box.append(r)})}
 async function mcBackups(){const j=await call('/api/mc/backups');const box=$('#mbackups');box.textContent='';
 if(!j.backups.length){box.append(el('p','Nenhum backup criado ainda.','k'));return}
 j.backups.forEach(b=>{const r=el('div',null,'row'),left=el('div',null,'brand');
-left.append(el('span','ZIP','badge zip'),el('span',b.name),el('span',sz(b.size)+' · '+dt(b.modified),'k'));
+left.append(el('span','ZIP','badge zip'),el('span',b.name),el('span',sz(b.size)+' · '+dt(b.modified),'dim'));
 const acts=el('div',null,'seg');acts.style.flex='none';
 const dw=el('button','Baixar','sbtn');dw.onclick=()=>location.href='/api/mc/backups/download?name='+encodeURIComponent(b.name)+'&t='+encodeURIComponent(T);
 const dl=el('button','Excluir','sbtn bad');dl.onclick=()=>{if(confirm('Excluir '+b.name+'?'))call('/api/mc/backups/delete',{name:b.name}).then(mcBackups)};
@@ -416,7 +762,7 @@ acts.append(dw,dl);r.append(left,acts);box.append(r)})}
 async function mcLoad(){let s;try{s=await call('/api/mc/status')}catch(e){return}
 mcSt=s.state;mcStartTs=s.startedAt||0;
 const st=$('#mst');st.textContent='';st.className='chip '+(MSCLS[s.state]||'');st.append(el('span',null,'dot'),MS[s.state]);
-$('#mmeta').textContent=s.version?'Paper '+s.version:'';
+$('#mmeta').textContent=s.version?'Paper '+s.version:'Sem servidor';
 $('#mmsg').textContent=(s.message||'')+(s.restartNeeded?' Reinicie o servidor para aplicar as mudanças.':'');
 const has=!!s.version,busy=s.state==='INSTALLING',run=s.state==='RUNNING'||s.state==='STARTING';
 $('#minst').hidden=has;$('#mins').disabled=busy;$('#mins2').disabled=busy;
@@ -461,7 +807,7 @@ document.querySelectorAll('#mctabs button').forEach(x=>x.setAttribute('aria-sele
 document.querySelectorAll('[data-msec]').forEach(x=>x.hidden=x.dataset.msec!==b.dataset.mt);
 if(b.dataset.mt==='plugins')mcPlugins();if(b.dataset.mt==='backups')mcBackups()});
 
-// ---------- IA LOCAL MELHORADA ----------
+// ---------- IA LOCAL ----------
 let aiAfter=0,aiSt='',aiCatDone=0,chatHist=[],aiAbort=null,aiApiData=null;
 const ap=(p,b)=>call(p,b||{}).then(aiLoad);
 function renderAiText(container,text){
@@ -480,7 +826,7 @@ const box=$('#aimodels');box.textContent='';
 if(!j.installed.length){box.append(el('p','Nenhum modelo .gguf baixado ainda.','k'));return}
 const lim=lastStatus?lastStatus.config.ramMb:4096;
 j.installed.forEach(m=>{const r=el('div',null,'row'),left=el('div',null,'brand');
-const fit=m.mb*1.25<=lim;left.append(el('span','GGUF','badge jar'),el('span',m.file),el('span',m.mb+' MB','k'),el('span',fit?'Compatível':'Exige mais RAM','chip '+(fit?'ok':'warn')));
+const fit=m.mb*1.25<=lim;left.append(el('span','GGUF','badge jar'),el('span',m.file),el('span',m.mb+' MB','dim'),el('span',fit?'Compatível':'Exige mais RAM','chip '+(fit?'ok':'warn')));
 const act=m.file===cur&&(aiSt==='RUNNING'||aiSt==='STARTING');
 const acts=el('div',null,'seg');acts.style.flex='none';
 const go=el('button',act?'Rodando':'Iniciar','sbtn pri');go.disabled=act||aiSt==='STARTING'||aiSt==='RUNNING';
@@ -489,7 +835,7 @@ const dl=el('button','Excluir','sbtn bad');dl.disabled=act;dl.onclick=()=>{if(co
 acts.append(go,dl);r.append(left,acts);box.append(r)})}
 async function aiLoad(){let s;try{s=await call('/api/ai/status')}catch(e){return}
 aiSt=s.state;const st=$('#aist');st.textContent='';st.className='chip '+(MSCLS[s.state]||'');st.append(el('span',null,'dot'),MS[s.state]);
-$('#aimodelchip').textContent=s.model&&s.state==='RUNNING'?s.model:'';
+$('#aimodelchip').textContent=s.model&&s.state==='RUNNING'?s.model:'Sem modelo ativo';
 $('#aimsg').textContent=s.message||'';
 $('#aiinst').hidden=s.runtime;$('#aiins').disabled=!s.supported||s.busy||s.state==='INSTALLING';
 $('#aisup').textContent=s.supported?'Roda modelos GGUF direto no celular (necessita aparelho 64 bits arm64).':'Este aparelho não é 64 bits (arm64) e não suporta a IA local.';
@@ -519,7 +865,7 @@ $('#aigenstop').onclick=()=>{if(aiAbort)aiAbort.abort()};
 $('#aiform').onsubmit=async e=>{e.preventDefault();const inp=$('#aiin');const txt=inp.value.trim();if(!txt||aiSt!=='RUNNING')return;
 inp.value='';chatHist.push({role:'user',content:txt});const box=$('#aimsgs');
 const um=el('div',txt,'msg u'),am=el('div',null,'msg a'),abody=el('div','Pensando...'),afoot=el('div',null,'bar');
-afoot.style.marginTop='6px';am.append(abody,afoot);box.append(um,am);box.scrollTop=box.scrollHeight;
+afoot.style.marginTop='8px';am.append(abody,afoot);box.append(um,am);box.scrollTop=box.scrollHeight;
 const msgs=[],sys=$('#aisys').value.trim();if(sys)msgs.push({role:'system',content:sys});msgs.push(...chatHist);
 aiAbort=new AbortController();$('#aisend').hidden=true;$('#aigenstop').hidden=false;
 const t0=performance.now();let full='',tokCount=0;
@@ -536,16 +882,21 @@ if(tok){full+=tok;tokCount++;renderAiText(abody,full);box.scrollTop=box.scrollHe
 finally{aiAbort=null;$('#aisend').hidden=false;$('#aigenstop').hidden=true}
 if(full){chatHist.push({role:'assistant',content:full});const sec=((performance.now()-t0)/1000).toFixed(1);
 const cpb=el('button','Copiar','sbtn');cpb.style.minHeight='28px';cpb.onclick=()=>cp(full,cpb);
-afoot.append(el('span',tokCount+' tokens · '+sec+'s ('+(tokCount/Math.max(0.1,+sec)).toFixed(1)+' tok/s)','k'),cpb)}
+afoot.append(el('span',tokCount+' tokens · '+sec+'s ('+(tokCount/Math.max(0.1,+sec)).toFixed(1)+' tok/s)','dim'),cpb)}
 else if(abody.textContent==='Pensando...')abody.textContent='(sem resposta)'};
 document.querySelectorAll('#aitabs button').forEach(b=>b.onclick=()=>{
 document.querySelectorAll('#aitabs button').forEach(x=>x.setAttribute('aria-selected',String(x===b)));
 document.querySelectorAll('[data-aisec]').forEach(x=>x.hidden=x.dataset.aisec!==b.dataset.at)});
 
-function setTab(k){document.querySelectorAll('#ptabs button').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===k)));document.querySelectorAll('[data-sec]').forEach(x=>x.hidden=k!=='all'&&x.dataset.sec!==k)}
-document.querySelectorAll('#ptabs button').forEach(b=>b.onclick=()=>setTab(b.dataset.tab));
+function setTab(k){
+  document.querySelectorAll('#ptabs button,#ptabsMob button').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===k)));
+  document.querySelectorAll('[data-sec]').forEach(x=>x.hidden=k!=='all'&&x.dataset.sec!==k);
+}
+document.querySelectorAll('#ptabs button,#ptabsMob button').forEach(b=>b.onclick=()=>setTab(b.dataset.tab));
 setTab('overview');
 setInterval(()=>{if(T){mcLoad();aiLoad()}},3000);setInterval(()=>{if(T){mcLog();aiLog()}},2000);
 setInterval(()=>{if(mcSt==='RUNNING'&&mcStartTs)$('#muptime').textContent=fmtUp(mcStartTs)},1000);
 if(T){show(true);load();mcLoad();aiLoad()}else show(false);setInterval(load,3000);
-</script></body></html>
+</script>
+</body>
+</html>

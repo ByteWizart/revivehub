@@ -29,6 +29,12 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
             val html = ctx.assets.open("panel/index.html").bufferedReader().use { it.readText() }
             return newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", html)
         }
+        if (s.method == Method.GET && uri == "/logo.png") {
+            val bytes = ctx.assets.open("panel/logo.png").use { it.readBytes() }
+            val r = newFixedLengthResponse(Response.Status.OK, "image/png", java.io.ByteArrayInputStream(bytes), bytes.size.toLong())
+            r.addHeader("Cache-Control", "public, max-age=3600")
+            return r
+        }
         if (uri == "/v1" || uri.startsWith("/v1/")) return proxyV1(s, uri)
         if (uri == "/api/login" && s.method == Method.POST) return login(s)
         if (!authorized(s)) return json(401, JSONObject().put("erro", "não autorizado"))
