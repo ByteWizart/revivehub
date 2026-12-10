@@ -2,7 +2,7 @@ package app.reviva.hub
 
 import org.json.JSONObject
 
-/** Rotas /api/ai/* do painel web (o chat em streaming fica no WebPanel). */
+// Rotas /api/ai/* do painel web (o chat em streaming fica no WebPanel).
 object AiApi {
     private fun err(m: String) = JSONObject().put("erro", m)
     private fun ok() = JSONObject().put("ok", true)

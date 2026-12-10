@@ -43,10 +43,11 @@ object TarXz {
         return if (s.isEmpty()) 0L else s.toLong(8)
     }
 
-    fun extract(src: File, dest: File) {
+    fun extract(src: File, dest: File, gzip: Boolean = false, filter: (String) -> Boolean = { true }) {
         dest.mkdirs()
         val base = dest.canonicalPath
-        XZInputStream(BufferedInputStream(FileInputStream(src), 65536)).use { ins ->
+        val raw = BufferedInputStream(FileInputStream(src), 65536)
+        (if (gzip) java.util.zip.GZIPInputStream(raw) else XZInputStream(raw)).use { ins ->
             val h = ByteArray(512)
             var pending: String? = null
             while (readFully(ins, h, 512)) {
@@ -79,6 +80,10 @@ object TarXz {
                 if (name.isEmpty() || name == ".") { skipFully(ins, padded); continue }
                 val out = File(dest, name)
                 if (!out.canonicalPath.startsWith(base)) throw IOException("caminho inválido no pacote")
+                if (!filter(name)) {
+                    if (type == '0' || type == '\u0000') skipFully(ins, padded)
+                    continue
+                }
                 val mode = oct(h, 100, 8).toInt()
                 when (type) {
                     '5' -> out.mkdirs()

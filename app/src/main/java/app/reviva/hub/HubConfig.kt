@@ -49,4 +49,25 @@ class HubConfig(ctx: Context) {
             }
             return s
         }
+
+    var aiApi: Boolean
+        get() = p.getBoolean("aiApi", false)
+        set(v) = p.edit().putBoolean("aiApi", v).apply()
+
+    val aiKey: String
+        get() {
+            var s = p.getString("aiKey", null)
+            if (s == null) {
+                s = newAiKey()
+            }
+            return s
+        }
+
+    fun newAiKey(): String {
+        val bytes = ByteArray(16)
+        SecureRandom().nextBytes(bytes)
+        val s = "rv-" + bytes.joinToString("") { "%02x".format(it) }
+        p.edit().putString("aiKey", s).apply()
+        return s
+    }
 }

@@ -3,7 +3,7 @@ package app.reviva.hub
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Rotas /api/mc/* do painel web. */
+// Rotas /api/mc/* do painel web.
 object McApi {
     private fun err(m: String) = JSONObject().put("erro", m)
     private fun ok() = JSONObject().put("ok", true)
