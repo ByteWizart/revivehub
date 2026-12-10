@@ -11,6 +11,7 @@ import java.util.UUID
 /** Painel web na rede local. Tudo (menos a página) exige o token obtido com o PIN. */
 class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD(cfg.port) {
     private val tokens = HashSet<String>()
+    private val fs = FileStore(ctx)
     private var fails = 0
     private var lockUntil = 0L
 
@@ -33,6 +34,7 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
         return when {
             uri == "/api/status" && s.method == Method.GET -> json(200, status())
             uri == "/api/config" && s.method == Method.POST -> { saveConfig(body(s)); json(200, status()) }
+            uri.startsWith("/api/files") -> files(s, uri)
             else -> json(404, JSONObject().put("erro", "não encontrado"))
         }
     }
@@ -59,9 +61,12 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
     }
 
     private fun authorized(s: IHTTPSession): Boolean {
-        val h = s.headers["authorization"] ?: return false
-        if (!h.startsWith("Bearer ")) return false
-        return synchronized(tokens) { tokens.contains(h.substring(7)) }
+        var t: String? = null
+        val h = s.headers["authorization"]
+        if (h != null && h.startsWith("Bearer ")) t = h.substring(7)
+        else if (s.uri == "/api/files/download") t = s.parameters["t"]?.firstOrNull()
+        val tok = t ?: return false
+        return synchronized(tokens) { tokens.contains(tok) }
     }
 
     private fun status(): JSONObject {
@@ -79,6 +84,8 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
             .put("cores", Runtime.getRuntime().availableProcessors())
             .put("cpuHub", SystemStats.hubCpuPercent())
             .put("paused", HubState.paused)
+            .put("filesEnabled", cfg.filesEnabled)
+            .put("filesRoot", fs.root.path)
             .put("battery", JSONObject().put("level", b.level).put("tempC", b.tempC).put("charging", b.charging))
             .put("config", JSONObject().put("ramMb", cfg.ramMb).put("cores", cfg.cores).put("mode", cfg.mode).put("tempLimitC", cfg.tempLimitC))
             .put("modules", mods)
@@ -94,6 +101,51 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
             if (m == "eco" || m == "balanced" || m == "max") cfg.mode = m
         }
         if (o.has("tempLimitC")) cfg.tempLimitC = o.getInt("tempLimitC").coerceIn(35, 60)
+        if (o.has("filesEnabled")) cfg.filesEnabled = o.getBoolean("filesEnabled")
+    }
+
+    private fun err(m: String) = JSONObject().put("erro", m)
+
+    private fun files(s: IHTTPSession, uri: String): Response {
+        if (!cfg.filesEnabled) return json(403, err("servidor de arquivos desligado"))
+        val q = { k: String -> s.parameters[k]?.firstOrNull() ?: "" }
+        return when {
+            uri == "/api/files" && s.method == Method.GET ->
+                fs.list(q("path"))?.let { json(200, it) } ?: json(404, err("pasta inválida"))
+            uri == "/api/files/download" && s.method == Method.GET -> download(q("path"))
+            uri == "/api/files/upload" && s.method == Method.POST -> upload(s)
+            s.method == Method.POST -> {
+                val b = body(s)
+                val ok = when (uri) {
+                    "/api/files/mkdir" -> fs.mkdir(b.optString("path"), b.optString("name"))
+                    "/api/files/delete" -> fs.delete(b.optString("path"))
+                    "/api/files/rename" -> fs.rename(b.optString("path"), b.optString("name"))
+                    else -> false
+                }
+                if (ok) json(200, JSONObject().put("ok", true)) else json(400, err("não foi possível"))
+            }
+            else -> json(404, err("não encontrado"))
+        }
+    }
+
+    private fun upload(s: IHTTPSession): Response {
+        val m = HashMap<String, String>()
+        s.parseBody(m)
+        val tmp = m["file"] ?: return json(400, err("sem arquivo"))
+        val name = s.parameters["file"]?.firstOrNull() ?: "arquivo"
+        val ok = fs.saveUpload(s.parameters["path"]?.firstOrNull() ?: "", name, tmp)
+        return if (ok) json(200, JSONObject().put("ok", true)) else json(400, err("falha ao salvar"))
+    }
+
+    private fun download(rel: String): Response {
+        val f = fs.resolve(rel)
+        if (f == null || !f.isFile) return json(404, err("arquivo não encontrado"))
+        val mime = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(f.extension.lowercase())
+            ?: "application/octet-stream"
+        val r = newFixedLengthResponse(Response.Status.OK, mime, java.io.FileInputStream(f), f.length())
+        val enc = java.net.URLEncoder.encode(f.name, "UTF-8").replace("+", "%20")
+        r.addHeader("Content-Disposition", "attachment; filename*=UTF-8''" + enc)
+        return r
     }
 
     private fun json(code: Int, o: JSONObject): Response {

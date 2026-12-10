@@ -24,3 +24,8 @@ Abra esta pasta no Android Studio e use **Build > Build APK(s)**.
 ## Segurança
 O painel usa HTTP puro, só dentro da rede local, com PIN de 6 dígitos e bloqueio de 1 minuto após 5 erros.
 Não exponha a porta 8080 na internet.
+
+## Etapa 2: servidor de arquivos
+Ao abrir o painel web, a seção **Arquivos** lista, envia, baixa, renomeia e exclui arquivos da pasta `RevivaHub`
+do armazenamento do celular (ou da pasta do app, se a permissão de armazenamento for negada).
+Aceite a permissão de armazenamento no app e, depois, pare e inicie o hub. O servidor de arquivos pode ser ligado e desligado no painel.

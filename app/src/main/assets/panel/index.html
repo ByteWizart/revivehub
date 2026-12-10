@@ -18,7 +18,8 @@ button{font:inherit;cursor:pointer}
 .seg{display:flex;gap:8px;flex-wrap:wrap}
 .seg button{flex:1;min-height:44px;border:1px solid var(--ink);background:transparent;color:var(--ink);border-radius:12px}
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
-.row{display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 0;border-top:1px solid var(--line)}
+.row button:not(:first-child){min-height:36px;border:1px solid var(--ink);background:transparent;color:var(--ink);border-radius:10px;padding:0 10px}
 .chip{padding:4px 10px;border-radius:999px;background:#E4E0D6;color:var(--mut);font-size:13px}
 #err{color:#B3261E;min-height:1.4em;margin:8px 0 0}
 :focus-visible{outline:3px solid var(--ink);outline-offset:2px}
@@ -45,6 +46,11 @@ button{font:inherit;cursor:pointer}
 <p class="k">GPU: sem root o Android não permite limitar.</p></div>
 <div class="card"><h2>Servidores</h2><div id="mods"></div></div>
 </div>
+<div class="card" id="files"><div class="bar"><h2>Arquivos</h2><label><input type="checkbox" id="fon"> Servidor de arquivos ligado</label></div>
+<p class="k" id="froot"></p>
+<div class="bar"><div id="crumb" class="k"></div><div class="seg" style="flex:none"><button id="mk">Nova pasta</button><button id="up">Enviar arquivos</button></div></div>
+<input type="file" id="fin" multiple hidden>
+<div id="flist"></div></div>
 </main>
 <script>
 const $=s=>document.querySelector(s);let T=sessionStorage.getItem('t'),busy=0;
@@ -60,6 +66,8 @@ function render(s){
 $('#dev').textContent=s.device+' · Android '+s.android+' · '+s.ip;
 $('#ram').textContent=gb(s.ramFreeMb)+' de '+gb(s.ramTotalMb);$('#cpu').textContent=s.cpuHub+'%';
 $('#bat').textContent=s.battery.level+'% · '+s.battery.tempC+' °C';
+$('#fon').checked=s.filesEnabled;$('#froot').textContent='Pasta no celular: '+s.filesRoot;
+if(!window.fl&&s.filesEnabled){window.fl=1;lsf('')}
 if(!busy){const r=$('#r'),c=$('#c'),t=$('#t');r.min=256;r.step=256;r.max=s.ramTotalMb;r.value=s.config.ramMb;
 c.min=1;c.max=s.cores;c.value=s.config.cores;t.value=s.config.tempLimitC;labels()}
 document.querySelectorAll('#seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===s.config.mode));
@@ -71,5 +79,24 @@ function save(o){call('/api/config',o).then(render).finally(()=>busy=0)}
 [['#r','ramMb'],['#c','cores'],['#t','tempLimitC']].forEach(([id,k])=>{const e=$(id);
 e.oninput=()=>{busy=1;labels()};e.onchange=()=>save({[k]:+e.value})});
 document.querySelectorAll('#seg button').forEach(b=>b.onclick=()=>save({mode:b.dataset.m}));
+let cur='';
+const sz=n=>n<1024?n+' B':n<1048576?(n/1024).toFixed(0)+' KB':n<1073741824?(n/1048576).toFixed(1)+' MB':(n/1073741824).toFixed(1)+' GB';
+function el(t,txt,cls){const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e}
+async function lsf(p){cur=p;const j=await call('/api/files?path='+encodeURIComponent(p));const l=$('#flist');l.textContent='';
+if(!j.items){l.append(el('p',j.erro||'Erro','k'));return}
+$('#crumb').textContent='/'+(j.path||'');
+if(p){const r=el('div',null,'row');const b=el('button','Voltar');b.onclick=()=>lsf(p.split('/').slice(0,-1).join('/'));r.append(b);l.append(r)}
+j.items.forEach(x=>{const full=(p?p+'/':'')+x.name,r=el('div',null,'row');
+const n=el('button',x.name);n.style.cssText='background:none;border:0;padding:0;text-align:left;font-weight:'+(x.dir?700:400);
+n.onclick=()=>x.dir?lsf(full):location.href='/api/files/download?path='+encodeURIComponent(full)+'&t='+encodeURIComponent(T);
+const m=el('span',x.dir?'pasta':sz(x.size),'k');
+const rn=el('button','Renomear');rn.onclick=async()=>{const v=prompt('Novo nome',x.name);if(v){await call('/api/files/rename',{path:full,name:v});lsf(p)}};
+const dl=el('button','Excluir');dl.onclick=async()=>{if(confirm('Excluir '+x.name+'?')){await call('/api/files/delete',{path:full});lsf(p)}};
+r.append(n,m,rn,dl);l.append(r)})}
+$('#mk').onclick=async()=>{const v=prompt('Nome da pasta');if(v){await call('/api/files/mkdir',{path:cur,name:v});lsf(cur)}};
+$('#up').onclick=()=>$('#fin').click();
+$('#fin').onchange=async e=>{for(const f of e.target.files){const fd=new FormData();fd.append('path',cur);fd.append('file',f);
+await fetch('/api/files/upload',{method:'POST',headers:{Authorization:'Bearer '+T},body:fd})}e.target.value='';lsf(cur)};
+$('#fon').onchange=e=>{window.fl=0;save({filesEnabled:e.target.checked})};
 if(T){show(true);load()}else show(false);setInterval(load,3000);
 </script></body></html>

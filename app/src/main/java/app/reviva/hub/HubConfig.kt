@@ -28,6 +28,10 @@ class HubConfig(ctx: Context) {
         get() = p.getInt("tempLimitC", 45)
         set(v) = p.edit().putInt("tempLimitC", v).apply()
 
+    var filesEnabled: Boolean
+        get() = p.getBoolean("filesEnabled", true)
+        set(v) = p.edit().putBoolean("filesEnabled", v).apply()
+
     val pin: String
         get() {
             var s = p.getString("pin", null)

@@ -36,6 +36,7 @@ class MainActivity : Activity() {
     private lateinit var pinTv: TextView
     private lateinit var toggle: Button
     private lateinit var monTv: TextView
+    private lateinit var pathTv: TextView
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
     private fun gb(mb: Int) = String.format(Locale.getDefault(), "%.1f GB", mb / 1024.0)
@@ -76,6 +77,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         cfg = HubConfig(this)
+        if (Build.VERSION.SDK_INT >= 23) requestPermissions(arrayOf("android.permission.WRITE_EXTERNAL_STORAGE"), 1)
         val total = SystemStats.totalRamMb(this)
         val cores = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
         val col = LinearLayout(this).apply {
@@ -152,8 +154,11 @@ class MainActivity : Activity() {
         val mods = box(card)
         mods.addView(tv("Servidores", 17f, ink, true))
         Modules.all.forEach {
-            mods.addView(tv(it.name + "  ·  etapa " + it.stage + ", em breve", 15f, muted), lp(10))
+            if (it.available) mods.addView(tv(it.name + "  ·  ativo", 15f, ink, true), lp(10))
+            else mods.addView(tv(it.name + "  ·  etapa " + it.stage + ", em breve", 15f, muted), lp(10))
         }
+        pathTv = tv("", 13f, muted)
+        mods.addView(pathTv, lp(10))
         col.addView(mods, lp(16))
 
         val opt = btn("Permitir uso contínuo (bateria)", ink, bone)
@@ -187,6 +192,7 @@ class MainActivity : Activity() {
             pill.setTextColor(if (on && !HubState.paused) 0xFF1B6B3A.toInt() else muted)
             urlTv.text = HubState.error ?: if (on) "http://" + SystemStats.localIp() + ":" + cfg.port else "Hub parado"
             toggle.text = if (on) "Parar hub" else "Iniciar hub"
+            pathTv.text = "Pasta de arquivos: " + FileStore(this@MainActivity).root.path
             val b = SystemStats.battery(this@MainActivity)
             monTv.text = "Bateria " + b.level + "% · " + b.tempC + " °C" + (if (b.charging) " · carregando" else "") +
                 "\nRAM livre: " + SystemStats.availRamMb(this@MainActivity) + " MB · CPU do hub: " + SystemStats.hubCpuPercent() + "%" +
