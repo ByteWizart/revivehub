@@ -10,7 +10,7 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 
-/** Extrator mínimo de .tar.xz (sem depender de java.nio.file, que não existe no Android antigo). */
+/** Extrator mínimo de .tar.xz / .tar.gz com suporte a symlinks, hardlinks e cabeçalhos longos. */
 object TarXz {
     private fun readFully(i: InputStream, b: ByteArray, len: Int): Boolean {
         var o = 0
@@ -49,22 +49,29 @@ object TarXz {
         val raw = BufferedInputStream(FileInputStream(src), 65536)
         (if (gzip) java.util.zip.GZIPInputStream(raw) else XZInputStream(raw)).use { ins ->
             val h = ByteArray(512)
-            var pending: String? = null
+            var pendingPath: String? = null
+            var pendingLink: String? = null
+            val deferredHardlinks = ArrayList<Pair<File, File>>()
             while (readFully(ins, h, 512)) {
                 if (h.all { it.toInt() == 0 }) break
                 val size = oct(h, 124, 12)
                 val padded = (size + 511) / 512 * 512
                 val type = h[156].toInt().toChar()
-                if (type == 'L' || type == 'x' || type == 'g') {
+                if (type == 'L' || type == 'K' || type == 'x' || type == 'g') {
                     val data = ByteArray(size.toInt())
                     if (!readFully(ins, data, data.size)) throw EOFException()
                     skipFully(ins, padded - size)
                     val text = String(data, Charsets.UTF_8)
-                    if (type == 'L') pending = text.trimEnd('\u0000', '\n')
-                    else if (type == 'x') {
-                        for (rec in text.split('\n')) {
-                            val k = rec.indexOf(" path=")
-                            if (k >= 0) pending = rec.substring(k + 6)
+                    when (type) {
+                        'L' -> pendingPath = text.trimEnd('\u0000', '\n')
+                        'K' -> pendingLink = text.trimEnd('\u0000', '\n')
+                        'x' -> {
+                            for (rec in text.split('\n')) {
+                                val kp = rec.indexOf(" path=")
+                                if (kp >= 0) pendingPath = rec.substring(kp + 6)
+                                val kl = rec.indexOf(" linkpath=")
+                                if (kl >= 0) pendingLink = rec.substring(kl + 10)
+                            }
                         }
                     }
                     continue
@@ -74,8 +81,11 @@ object TarXz {
                     val pre = str(h, 345, 155)
                     if (pre.isNotEmpty()) name = pre + "/" + name
                 }
-                if (pending != null) name = pending!!
-                pending = null
+                if (pendingPath != null) name = pendingPath
+                var linkTarget = pendingLink ?: str(h, 157, 100)
+                pendingPath = null
+                pendingLink = null
+
                 name = name.removePrefix("./").trimStart('/')
                 if (name.isEmpty() || name == ".") { skipFully(ins, padded); continue }
                 val out = File(dest, name)
@@ -90,7 +100,22 @@ object TarXz {
                     '2' -> {
                         out.parentFile?.mkdirs()
                         out.delete()
-                        Os.symlink(str(h, 157, 100), out.path)
+                        runCatching { Os.symlink(linkTarget, out.path) }
+                    }
+                    '1' -> {
+                        linkTarget = linkTarget.removePrefix("./").trimStart('/')
+                        val target = File(dest, linkTarget)
+                        if (target.canonicalPath.startsWith(base)) {
+                            out.parentFile?.mkdirs()
+                            out.delete()
+                            if (target.exists()) {
+                                val linked = runCatching { Os.link(target.path, out.path); true }.getOrDefault(false)
+                                if (!linked) target.copyTo(out, overwrite = true)
+                                if (target.canExecute()) out.setExecutable(true, false)
+                            } else {
+                                deferredHardlinks.add(target to out)
+                            }
+                        }
                     }
                     '0', '\u0000' -> {
                         out.parentFile?.mkdirs()
@@ -106,9 +131,18 @@ object TarXz {
                         }
                         skipFully(ins, padded - size)
                         out.setReadable(true, false)
-                        if ((mode and 73) != 0) out.setExecutable(true, false)
+                        if ((mode and 73) != 0 || name.contains("/bin/") || name.endsWith(".so") || name.contains(".so.")) {
+                            out.setExecutable(true, false)
+                        }
                     }
                     else -> skipFully(ins, padded)
+                }
+            }
+            for ((target, out) in deferredHardlinks) {
+                if (target.exists() && !out.exists()) {
+                    val linked = runCatching { Os.link(target.path, out.path); true }.getOrDefault(false)
+                    if (!linked) target.copyTo(out, overwrite = true)
+                    if (target.canExecute()) out.setExecutable(true, false)
                 }
             }
         }

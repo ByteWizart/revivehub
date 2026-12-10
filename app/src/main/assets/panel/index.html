@@ -495,6 +495,7 @@ code{
             <button class="sbtn" id="mre">↻ Reiniciar</button>
             <button class="sbtn bad" id="mhalt">■ Parar</button>
             <button class="sbtn" id="mbk">Backup do mundo</button>
+            <button class="sbtn pri" id="mrep" hidden>Reparar Java/Paper</button>
           </div>
 
           <div class="subcard" style="margin-bottom:12px">
@@ -543,9 +544,13 @@ code{
           </div>
 
           <div data-msec="version" hidden>
-            <div class="subcard">
+            <div class="subcard" style="margin-bottom:12px">
               <h3>Trocar ou atualizar versão</h3>
               <div class="bar"><select id="mver2"></select><button class="sbtn pri" id="mins2">Atualizar Paper</button></div>
+            </div>
+            <div class="subcard">
+              <h3>Reparar instalação</h3>
+              <div class="bar"><span class="k">Rebaixa o Java e o PaperMC se algum arquivo estiver corrompido.</span><button class="sbtn" id="mrep2">Reparar Java e Paper</button></div>
             </div>
           </div>
         </div>
@@ -799,9 +804,10 @@ async function mcLoad(){let s;try{s=await call('/api/mc/status')}catch(e){return
 mcSt=s.state;mcStartTs=s.startedAt||0;
 const st=$('#mst');st.textContent='';st.className='chip '+(MSCLS[s.state]||'');st.append(el('span',null,'dot'),MS[s.state]);
 $('#mmeta').textContent=s.version?'Paper '+s.version:'Sem servidor';
-$('#mmsg').textContent=(s.message||'')+(s.restartNeeded?' Reinicie o servidor para aplicar as mudanças.':'');
+const mtxt=(s.message||'')+(s.restartNeeded?' Reinicie o servidor para aplicar as mudanças.':'');
+$('#mmsg').textContent=mtxt;$('#mmsg').style.color=(s.state==='ERROR'||mtxt.includes('Falha')||mtxt.includes('caiu'))?'var(--bad-t)':'var(--mut)';
 const has=!!s.version,busy=s.state==='INSTALLING',run=s.state==='RUNNING'||s.state==='STARTING';
-$('#minst').hidden=has;$('#mins').disabled=busy;$('#mins2').disabled=busy;
+$('#minst').hidden=has;$('#mins').disabled=busy;$('#mins2').disabled=busy;$('#mrep').hidden=s.state!=='ERROR';$('#mrep').disabled=busy;$('#mrep2').disabled=busy;
 $('#mctl').hidden=!has;$('#meula').checked=s.eula;$('#meulabox').hidden=s.eula;
 $('#mgo').disabled=!(s.state==='STOPPED'||s.state==='ERROR');$('#mhalt').disabled=!run;$('#mre').disabled=s.state!=='RUNNING';$('#mbk').disabled=!has||busy;
 $('#mipjava').textContent=s.ip+':'+mcPort;
@@ -829,6 +835,7 @@ $('#mins').onclick=()=>mp('/api/mc/install',{version:$('#mver').value,bedrock:$(
 $('#mins2').onclick=()=>mp('/api/mc/install',{version:$('#mver2').value,bedrock:false});
 $('#meula').onchange=e=>{if(e.target.checked)mp('/api/mc/eula',{accept:true});else e.target.checked=true};
 $('#mgo').onclick=()=>mp('/api/mc/start');$('#mhalt').onclick=()=>mp('/api/mc/stop');$('#mre').onclick=()=>mp('/api/mc/restart');
+$('#mrep').onclick=()=>mp('/api/mc/repair');$('#mrep2').onclick=()=>mp('/api/mc/repair');
 $('#mbk').onclick=()=>mp('/api/mc/backup').then(()=>setTimeout(mcBackups,2500));
 $('#mbk2').onclick=()=>mp('/api/mc/backup').then(()=>setTimeout(mcBackups,2500));
 $('#mcpjava').onclick=()=>cp($('#mipjava').textContent,$('#mcpjava'));

@@ -40,6 +40,7 @@ object McApi {
             "/api/mc/start" -> { Mc.start(); Pair(200, ok()) }
             "/api/mc/stop" -> { Mc.stop(); Pair(200, ok()) }
             "/api/mc/restart" -> { Mc.restart(); Pair(200, ok()) }
+            "/api/mc/repair" -> { Mc.repair(); Pair(200, ok()) }
             "/api/mc/backup" -> { Mc.backupAsync(); Pair(200, ok()) }
             "/api/mc/backups/delete" -> if (Mc.deleteBackup(b.optString("name"))) Pair(200, ok()) else Pair(400, err("não foi possível excluir o backup"))
             "/api/mc/bedrock" -> { Mc.enableBedrock(); Pair(200, ok()) }

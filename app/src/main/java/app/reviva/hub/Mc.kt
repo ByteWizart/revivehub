@@ -135,10 +135,12 @@ object Mc {
             val arr = g.getJSONArray(ks.next())
             for (i in 0 until arr.length()) out.add(arr.getString(i))
         }
-        return out.filter { supported(it) }
+        val sup = out.filter { supported(it) }
+        val stable = sup.filter { !it.contains('-') }
+        return if (stable.isNotEmpty()) stable else sup
     }
 
-    fun install(version: String, bedrock: Boolean) {
+    fun install(version: String, bedrock: Boolean, forceJava: Boolean = false) {
         synchronized(this) {
             if (state != McState.NOT_INSTALLED && state != McState.STOPPED && state != McState.ERROR) return
             if (proc != null) return
@@ -149,21 +151,34 @@ object Mc {
             try {
                 if (ctx.filesDir.usableSpace < 450L * 1024 * 1024) throw Exception("pouco espaço livre: são necessários uns 450 MB")
                 val major = JavaRuntime.majorFor(version)
-                JavaRuntime.install(ctx, major) { message = it }
+                JavaRuntime.install(ctx, major, forceJava) { message = it }
                 message = "Procurando o Paper " + version + "..."
                 val builds = JSONArray(Net.getJson("https://fill.papermc.io/v3/projects/paper/versions/" + version + "/builds"))
                 var url: String? = null
                 var sha: String? = null
+                var fallbackUrl: String? = null
+                var fallbackSha: String? = null
                 for (i in 0 until builds.length()) {
                     val b = builds.getJSONObject(i)
-                    if (b.optString("channel") == "STABLE") {
-                        val d = b.getJSONObject("downloads").getJSONObject("server:default")
-                        url = d.getString("url")
-                        sha = d.optJSONObject("checksums")?.optString("sha256")?.takeIf { it.isNotEmpty() }
+                    val d = b.optJSONObject("downloads")?.optJSONObject("server:default") ?: continue
+                    val u = d.optString("url").takeIf { it.isNotEmpty() } ?: continue
+                    val sh = d.optJSONObject("checksums")?.optString("sha256")?.takeIf { it.isNotEmpty() }
+                    if (fallbackUrl == null) {
+                        fallbackUrl = u
+                        fallbackSha = sh
+                    }
+                    val ch = b.optString("channel")
+                    if (ch == "STABLE" || ch == "RECOMMENDED") {
+                        url = u
+                        sha = sh
                         break
                     }
                 }
-                if (url == null) throw Exception("o Paper " + version + " ainda não tem build estável")
+                if (url == null) {
+                    url = fallbackUrl
+                    sha = fallbackSha
+                }
+                if (url == null) throw Exception("o Paper " + version + " ainda não tem build disponível")
                 dir.mkdirs()
                 Net.download(url, File(dir, "server.jar"), sha) { d, t -> message = "Baixando o Paper: " + Net.pct(d, t) }
                 prefs.edit().putString("version", version).apply()
@@ -173,9 +188,15 @@ object Mc {
                 state = McState.STOPPED
             } catch (e: Exception) {
                 message = "Falha na instalação: " + (e.message ?: e.javaClass.simpleName)
+                addLog("[CellHost] " + message)
                 state = if (installedVersion() != null) McState.STOPPED else McState.NOT_INSTALLED
             }
         }.start()
+    }
+
+    fun repair() {
+        val ver = installedVersion() ?: return
+        install(ver, bedrockInstalled(), forceJava = true)
     }
 
     private fun installBedrockFiles() {
@@ -324,9 +345,12 @@ object Mc {
 
     private fun alive(p: Process): Boolean = try { p.exitValue(); false } catch (e: IllegalThreadStateException) { true }
 
+    @Volatile private var lastErrLine = ""
+
     private fun runLoop() {
         val crashes = ArrayList<Long>()
         while (wantRun) {
+            lastErrLine = ""
             val code = runOnce()
             synchronized(players) { players.clear() }
             if (!wantRun) break
@@ -336,7 +360,8 @@ object Mc {
             crashes.add(now)
             crashes.removeAll { now - it > 600000L }
             if (crashes.size > 3) {
-                message = "O servidor caiu várias vezes e foi parado"
+                val detail = if (lastErrLine.isNotEmpty()) ": $lastErrLine" else " (código $code)"
+                message = "O servidor caiu várias vezes$detail"
                 state = McState.ERROR
                 wantRun = false
                 return
@@ -351,6 +376,7 @@ object Mc {
 
     private fun fail(msg: String): Int {
         message = msg
+        addLog("[CellHost] $msg")
         state = McState.ERROR
         wantRun = false
         return -1
@@ -361,18 +387,19 @@ object Mc {
         val major = JavaRuntime.majorFor(ver)
         val home = JavaRuntime.home(ctx, major)
         val java = File(home, "bin/java")
-        if (!java.exists()) return fail("O Java " + major + " não está instalado. Reinstale o servidor.")
+        if (!JavaRuntime.isInstalled(ctx, major)) return fail("O Java $major está ausente ou corrompido. Use Reparar na aba Versão.")
         java.setExecutable(true, false)
         val cfg = HubConfig(ctx)
         val cores = if (cfg.mode == "eco") maxOf(1, cfg.cores / 2) else cfg.cores
-        val nice = when (cfg.mode) { "eco" -> 10; "balanced" -> 5; else -> 0 }
+        val arch = JavaRuntime.arch()
+        val ramMb = if (arch == "arm" || arch == "x86") minOf(cfg.ramMb, 1024) else cfg.ramMb
         val tmp = File(ctx.cacheDir, "mc-tmp")
         tmp.mkdirs()
         val cmd = ArrayList<String>()
-        if (nice > 0 && File("/system/bin/nice").exists()) { cmd.add("/system/bin/nice"); cmd.add("-n"); cmd.add(nice.toString()) }
         cmd.add(java.path)
-        cmd.add("-Xmx" + cfg.ramMb + "M")
-        cmd.add("-Xms" + minOf(cfg.ramMb, 256) + "M")
+        cmd.add("-Xmx" + ramMb + "M")
+        cmd.add("-Xms" + minOf(ramMb, 256) + "M")
+        cmd.add("-XX:+IgnoreUnrecognizedVMOptions")
         cmd.add("-XX:+UseSerialGC")
         cmd.add("-XX:ActiveProcessorCount=" + cores)
         cmd.add("-Djava.io.tmpdir=" + tmp.path)
@@ -382,7 +409,10 @@ object Mc {
         cmd.add("--nogui")
         val pb = ProcessBuilder(cmd).directory(dir).redirectErrorStream(true)
         val env = pb.environment()
-        env["LD_LIBRARY_PATH"] = listOf(ctx.applicationInfo.nativeLibraryDir, File(home, "lib").path, File(home, "lib/server").path).joinToString(":")
+        val libs = ArrayList<String>()
+        libs.add(ctx.applicationInfo.nativeLibraryDir)
+        libs.addAll(JavaRuntime.libDirs(home))
+        env["LD_LIBRARY_PATH"] = libs.distinct().joinToString(":")
         env["JAVA_HOME"] = home.path
         env["HOME"] = dir.path
         env["TMPDIR"] = tmp.path
@@ -390,12 +420,18 @@ object Mc {
             val p = pb.start()
             proc = p
             state = McState.STARTING
-            addLog("[CellHost] Iniciando o Paper " + ver + " com Java " + major + " (RAM " + cfg.ramMb + " MB, " + cores + " núcleo(s), modo " + cfg.mode + ")")
+            addLog("[CellHost] Iniciando o Paper " + ver + " com Java " + major + " (RAM " + ramMb + " MB, " + cores + " núcleo(s), modo " + cfg.mode + ")")
             p.inputStream.bufferedReader().use { r ->
                 while (true) {
                     val line = r.readLine() ?: break
                     addLog(line)
                     parse(line)
+                    if (line.contains("ERROR", true) || line.contains("CANNOT LINK", true) ||
+                        line.contains("dlopen", true) || line.contains("Exception", true) ||
+                        line.contains("Unsupported", true) || line.contains("Could not", true)
+                    ) {
+                        lastErrLine = line.take(120)
+                    }
                 }
             }
             val code = p.waitFor()
