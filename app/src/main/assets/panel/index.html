@@ -23,6 +23,9 @@ button{font:inherit;cursor:pointer}
 .chip{padding:4px 10px;border-radius:999px;background:#E4E0D6;color:var(--mut);font-size:13px}
 #err{color:#B3261E;min-height:1.4em;margin:8px 0 0}
 :focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+select,input[type=text],input[type=number]{min-height:40px;font:inherit;border:1px solid var(--ink);border-radius:10px;padding:0 10px;background:#fff;color:var(--ink);max-width:100%}
+#mlog{background:var(--ink);color:#EDEAE3;border-radius:12px;padding:12px;height:260px;overflow:auto;font:13px/1.4 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;word-break:break-word;margin:8px 0}
+form.seg input{flex:3;min-width:0}
 [hidden]{display:none!important}
 </style></head><body>
 <form id="login" class="card" hidden>
@@ -51,6 +54,40 @@ button{font:inherit;cursor:pointer}
 <div class="bar"><div id="crumb" class="k"></div><div class="seg" style="flex:none"><button id="mk">Nova pasta</button><button id="up">Enviar arquivos</button></div></div>
 <input type="file" id="fin" multiple hidden>
 <div id="flist"></div></div>
+<div class="card" id="mc"><div class="bar"><h2>Minecraft</h2><span class="chip" id="mst"></span></div>
+<p class="k" id="mmsg" role="status"></p>
+<div id="minst"><label for="mver">Versão do Minecraft</label> <select id="mver"></select>
+<p><label class="k"><input type="checkbox" id="mbed"> Aceitar jogadores Bedrock (Geyser)</label></p>
+<button class="btn" id="mins">Instalar</button>
+<p class="k">Celulares antigos aguentam melhor as versões 1.21 ou mais antigas. O primeiro download leva alguns minutos.</p></div>
+<div id="mctl" hidden>
+<p><label class="k"><input type="checkbox" id="meula"> Aceito o EULA da Mojang (aka.ms/MinecraftEULA)</label></p>
+<div class="seg"><button id="mgo">Iniciar</button><button id="mhalt">Parar</button><button id="mre">Reiniciar</button><button id="mbk">Backup do mundo</button></div>
+<p class="k" id="mconn"></p>
+<pre id="mlog" aria-label="Console do servidor"></pre>
+<form id="mcmd" class="seg"><input id="mc-in" type="text" placeholder="Comando (ex.: say olá)" aria-label="Comando"><button>Enviar</button></form>
+<h2 style="margin-top:20px">Configurações</h2><div id="mprops"></div>
+<button class="btn" id="mpsave">Salvar configurações</button><p class="k">Reinicie o servidor para aplicar.</p>
+<div class="seg"><button id="mbb">Ativar Bedrock (Geyser)</button></div>
+<p><label class="k"><input type="checkbox" id="maut1"> Ligar o hub quando o celular reiniciar</label></p>
+<p><label class="k"><input type="checkbox" id="maut2"> Iniciar o Minecraft junto com o hub</label></p>
+</div></div>
+<div class="card" id="ai"><div class="bar"><h2>IA local</h2><span class="chip" id="aist"></span></div>
+<p class="k" id="aimsg" role="status"></p>
+<div id="airt" hidden><p class="k">Primeiro instale o motor de IA (llama.cpp). Ocupa uns 300 MB e só funciona em celular de 64 bits.</p><button class="btn" id="airti">Instalar motor de IA</button></div>
+<div id="aimain" hidden>
+<h2>Modelos</h2><div id="aimods"></div>
+<label class="k">Ou baixe outro modelo (link https terminando em .gguf)<br><input type="text" id="aiurl" placeholder="https://.../modelo.gguf" style="width:100%"></label>
+<p><button id="aiurlb">Baixar do link</button></p>
+<p><label class="k">Tamanho do contexto <select id="aictx"><option>1024</option><option selected>2048</option><option>4096</option><option>8192</option></select></label></p>
+<div class="seg"><button id="aihalt">Parar a IA</button></div>
+<div id="aichat" style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;height:300px;overflow:auto;margin:12px 0"></div>
+<form id="aif" class="seg"><input id="ai-in" type="text" placeholder="Pergunte alguma coisa" aria-label="Mensagem"><button>Enviar</button><button type="button" id="aistop">Parar resposta</button></form>
+<h2 style="margin-top:20px">API para outros apps</h2>
+<p><label class="k"><input type="checkbox" id="aiapi"> Liberar uma API compatível com OpenAI na rede</label></p>
+<p class="k" id="aiapiinfo"></p><button id="aikey">Gerar nova chave</button>
+<details style="margin-top:12px"><summary class="k">Log do motor de IA</summary><pre id="ailog" style="background:var(--ink);color:#EDEAE3;border-radius:12px;padding:12px;max-height:200px;overflow:auto;font:12px/1.4 ui-monospace,monospace;white-space:pre-wrap"></pre></details>
+</div></div>
 </main>
 <script>
 const $=s=>document.querySelector(s);let T=sessionStorage.getItem('t'),busy=0;
@@ -66,7 +103,7 @@ function render(s){
 $('#dev').textContent=s.device+' · Android '+s.android+' · '+s.ip;
 $('#ram').textContent=gb(s.ramFreeMb)+' de '+gb(s.ramTotalMb);$('#cpu').textContent=s.cpuHub+'%';
 $('#bat').textContent=s.battery.level+'% · '+s.battery.tempC+' °C';
-$('#fon').checked=s.filesEnabled;$('#froot').textContent='Pasta no celular: '+s.filesRoot;
+$('#fon').checked=s.filesEnabled;$('#maut1').checked=s.config.autoStartHub;$('#maut2').checked=s.config.mcAutoStart;$('#froot').textContent='Pasta no celular: '+s.filesRoot;
 if(!window.fl&&s.filesEnabled){window.fl=1;lsf('')}
 if(!busy){const r=$('#r'),c=$('#c'),t=$('#t');r.min=256;r.step=256;r.max=s.ramTotalMb;r.value=s.config.ramMb;
 c.min=1;c.max=s.cores;c.value=s.config.cores;t.value=s.config.tempLimitC;labels()}
@@ -98,5 +135,73 @@ $('#up').onclick=()=>$('#fin').click();
 $('#fin').onchange=async e=>{for(const f of e.target.files){const fd=new FormData();fd.append('path',cur);fd.append('file',f);
 await fetch('/api/files/upload',{method:'POST',headers:{Authorization:'Bearer '+T},body:fd})}e.target.value='';lsf(cur)};
 $('#fon').onchange=e=>{window.fl=0;save({filesEnabled:e.target.checked})};
+const MS={NOT_INSTALLED:'Não instalado',INSTALLING:'Instalando',STOPPED:'Parado',STARTING:'Iniciando',RUNNING:'No ar',STOPPING:'Parando',ERROR:'Erro'};
+const PK=[['motd','Nome do servidor','text'],['max-players','Máximo de jogadores','number'],['view-distance','Distância de visão','number'],['simulation-distance','Distância de simulação','number'],['server-port','Porta','number'],['difficulty','Dificuldade','select:peaceful,easy,normal,hard'],['gamemode','Modo de jogo','select:survival,creative,adventure,spectator'],['online-mode','Só contas originais (online-mode)','check'],['white-list','Whitelist','check']];
+let mcAfter=0,mcVer=0,mcPr=0,mcSt='',mcPort='25565';
+const mp=(p,b)=>call(p,b||{}).then(mcLoad);
+async function mcProps(){const p=await call('/api/mc/props');mcPort=p['server-port'];const box=$('#mprops');box.textContent='';
+PK.forEach(([k,n,t])=>{const w=el('label',null,'k');w.style.display='block';w.style.margin='8px 0';w.append(n+' ');let i;
+if(t.startsWith('select')){i=document.createElement('select');t.slice(7).split(',').forEach(x=>{const o=document.createElement('option');o.value=o.textContent=x;i.append(o)});i.value=p[k]}
+else{i=document.createElement('input');i.type=t==='check'?'checkbox':t;if(t==='check')i.checked=p[k]==='true';else i.value=p[k]}
+i.dataset.k=k;w.append(i);box.append(w)})}
+async function mcLoad(){let s;try{s=await call('/api/mc/status')}catch(e){return}
+mcSt=s.state;$('#mst').textContent=MS[s.state]+(s.version?' · '+s.version:'')+(s.state==='RUNNING'?' · '+s.players.length+' jogador(es)':'');
+$('#mmsg').textContent=(s.message||'')+(s.restartNeeded?' Reinicie o servidor para aplicar as mudanças.':'');
+const has=!!s.version,busy=s.state==='INSTALLING',run=s.state==='RUNNING'||s.state==='STARTING';
+$('#minst').hidden=has&&s.state!=='STOPPED';$('#mins').textContent=has?'Atualizar versão':'Instalar';$('#mins').disabled=busy;
+$('#mctl').hidden=!has;$('#meula').checked=s.eula;
+$('#mgo').disabled=!(s.state==='STOPPED'||s.state==='ERROR');$('#mhalt').disabled=!run;$('#mre').disabled=s.state!=='RUNNING';$('#mbk').disabled=!has||busy;
+$('#mbb').hidden=s.bedrock;
+$('#mconn').textContent=s.state==='RUNNING'?'Java: '+s.ip+':'+mcPort+'  ·  Bedrock: '+(s.bedrock?s.ip+':19132 (UDP)':'desativado'):'';
+if(!mcVer){mcVer=1;call('/api/mc/versions').then(j=>{const v=$('#mver');v.textContent='';j.versions.forEach(x=>{const o=document.createElement('option');o.value=o.textContent=x;v.append(o)});const pref=j.versions.find(x=>x.startsWith('1.21.'));if(pref)v.value=pref}).catch(()=>{mcVer=0})}
+if(has&&!mcPr){mcPr=1;mcProps().catch(()=>{mcPr=0})}}
+async function mcLog(){if(!mcSt||$('#mctl').hidden)return;let j;try{j=await call('/api/mc/log?after='+mcAfter)}catch(e){return}
+const p=$('#mlog');if(j.seq<mcAfter){mcAfter=0;p.textContent='';return}
+if(j.lines.length){const bottom=p.scrollTop+p.clientHeight>=p.scrollHeight-30;j.lines.forEach(x=>p.append(x.t+'\n'));mcAfter=j.seq;if(p.textContent.length>30000)p.textContent=p.textContent.slice(-20000);if(bottom)p.scrollTop=p.scrollHeight}}
+$('#mins').onclick=()=>mp('/api/mc/install',{version:$('#mver').value,bedrock:$('#mbed').checked});
+$('#meula').onchange=e=>{if(e.target.checked)mp('/api/mc/eula',{accept:true});else e.target.checked=true};
+$('#mgo').onclick=()=>mp('/api/mc/start');$('#mhalt').onclick=()=>mp('/api/mc/stop');$('#mre').onclick=()=>mp('/api/mc/restart');
+$('#mbk').onclick=()=>mp('/api/mc/backup');$('#mbb').onclick=()=>mp('/api/mc/bedrock');
+$('#mcmd').onsubmit=e=>{e.preventDefault();const i=$('#mc-in');if(i.value){mp('/api/mc/command',{cmd:i.value});i.value=''}};
+$('#mpsave').onclick=()=>{const o={};document.querySelectorAll('#mprops [data-k]').forEach(i=>o[i.dataset.k]=i.type==='checkbox'?String(i.checked):i.value);mp('/api/mc/props',o).then(()=>mcPr=0)};
+$('#maut1').onchange=e=>save({autoStartHub:e.target.checked});$('#maut2').onchange=e=>save({mcAutoStart:e.target.checked});
+setInterval(()=>{if(T)mcLoad()},3000);setInterval(()=>{if(T)mcLog()},2000);
+const AS={NOT_INSTALLED:'Não instalada',INSTALLING:'Instalando',STOPPED:'Parada',STARTING:'Carregando o modelo',RUNNING:'No ar',STOPPING:'Parando',ERROR:'Erro'};
+let aiAfter=0,aiMsgs=[],aiBusy=0,aiCtl=null,aiSt='';
+const aiMp=(p,b)=>call(p,b||{}).then(aiLoad);
+const aiStart=f=>aiMp('/api/ai/start',{file:f,ctx:+$('#aictx').value});
+async function aiMods(){const j=await call('/api/ai/models');const box=$('#aimods');box.textContent='';const inst=new Set(j.installed.map(x=>x.file));
+const row=(label,file,id)=>{const r=el('div',null,'row');r.append(el('span',label));const has=inst.has(file);const b=el('button',has?'Usar':'Baixar');b.onclick=()=>has?aiStart(file):aiMp('/api/ai/download',{id}).then(aiMods);r.append(b);
+if(has){const d=el('button','Excluir');d.onclick=()=>{if(confirm('Excluir '+file+'?'))aiMp('/api/ai/delete',{file}).then(aiMods)};r.append(d)}box.append(r)};
+j.catalog.forEach(m=>row(m.name+' · ~'+m.mb+' MB',m.file,m.id));
+j.installed.filter(x=>!j.catalog.some(m=>m.file===x.file)).forEach(x=>row(x.file+' · '+x.mb+' MB',x.file,''))}
+async function aiLoad(){let s;try{s=await call('/api/ai/status')}catch(e){return}
+const first=!aiSt;aiSt=s.state;
+$('#aist').textContent=AS[s.state]+(s.state==='RUNNING'?' · '+s.model:'');$('#aimsg').textContent=s.message||'';
+$('#airt').hidden=s.runtime;$('#aimain').hidden=!s.runtime;$('#airti').disabled=s.busy||!s.supported;
+if(!s.supported)$('#aimsg').textContent='A IA local só funciona em celulares de 64 bits (arm64).';
+$('#aihalt').disabled=!(s.state==='RUNNING'||s.state==='STARTING');
+$('#aiapi').checked=s.api.enabled;$('#aiapiinfo').textContent=s.api.enabled?'Endereço: '+s.api.url+'  ·  Chave: '+s.api.key:'';
+if(first)$('#aictx').value=String(s.ctx);
+if(s.runtime&&(first||s.busy||/Modelo baixado/.test(s.message||'')))aiMods().catch(()=>{})}
+function addMsg(role,text){const d=document.createElement('div');d.style.cssText='margin:8px 0;padding:8px 12px;border-radius:12px;white-space:pre-wrap;max-width:88%;'+(role==='user'?'background:#15171A;color:#EDEAE3;margin-left:auto':'background:#E4E0D6');d.textContent=text;$('#aichat').append(d);$('#aichat').scrollTop=$('#aichat').scrollHeight;return d}
+async function aiSend(t){if(!t||aiBusy)return;aiMsgs.push({role:'user',content:t});addMsg('user',t);const out=addMsg('assistant','...');aiBusy=1;aiCtl=new AbortController();let txt='';
+try{const r=await fetch('/api/ai/chat',{method:'POST',headers:{Authorization:'Bearer '+T,'Content-Type':'application/json'},body:JSON.stringify({messages:aiMsgs}),signal:aiCtl.signal});
+if(!r.ok||!r.body){const j=await r.json().catch(()=>({}));out.textContent=j.erro||(j.error&&j.error.message)||'Erro';aiMsgs.pop();aiBusy=0;return}
+const rd=r.body.getReader(),dec=new TextDecoder();let buf='';
+while(true){const x=await rd.read();if(x.done)break;buf+=dec.decode(x.value,{stream:true});const lines=buf.split('\n');buf=lines.pop();
+for(const l of lines){if(!l.startsWith('data:'))continue;const d=l.slice(5).trim();if(d==='[DONE]')continue;
+try{const j=JSON.parse(d);const dl=(j.choices&&j.choices[0]&&j.choices[0].delta)||{};if(dl.content)txt+=dl.content;
+out.textContent=txt.replace(/<think>[\s\S]*?(<\/think>|$)/g,'').trim()||'Pensando...';$('#aichat').scrollTop=$('#aichat').scrollHeight}catch(e){}}}
+aiMsgs.push({role:'assistant',content:txt})}catch(e){if(e.name!=='AbortError')out.textContent='Erro: '+e.message}
+aiBusy=0}
+async function aiLog(){if(!$('#ai details').open)return;let j;try{j=await call('/api/ai/log?after='+aiAfter)}catch(e){return}const p=$('#ailog');
+if(j.seq<aiAfter){aiAfter=0;p.textContent='';return}if(j.lines.length){j.lines.forEach(x=>p.append(x.t+'\n'));aiAfter=j.seq;if(p.textContent.length>20000)p.textContent=p.textContent.slice(-12000);p.scrollTop=p.scrollHeight}}
+$('#airti').onclick=()=>aiMp('/api/ai/install');$('#aihalt').onclick=()=>aiMp('/api/ai/stop');
+$('#aiurlb').onclick=()=>{const u=$('#aiurl').value.trim();if(u)aiMp('/api/ai/download',{url:u}).then(()=>$('#aiurl').value='')};
+$('#aif').onsubmit=e=>{e.preventDefault();const i=$('#ai-in');const t=i.value.trim();i.value='';aiSend(t)};
+$('#aistop').onclick=()=>{if(aiCtl)aiCtl.abort()};
+$('#aiapi').onchange=e=>save({aiApi:e.target.checked}).then(aiLoad);$('#aikey').onclick=()=>aiMp('/api/ai/key');
+setInterval(()=>{if(T)aiLoad()},3000);setInterval(()=>{if(T)aiLog()},3000);
 if(T){show(true);load()}else show(false);setInterval(load,3000);
 </script></body></html>

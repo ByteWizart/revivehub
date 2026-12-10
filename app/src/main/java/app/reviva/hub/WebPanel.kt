@@ -29,12 +29,16 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
             val html = ctx.assets.open("panel/index.html").bufferedReader().use { it.readText() }
             return newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", html)
         }
+        if (uri.startsWith("/v1/")) return openai(s, uri)
         if (uri == "/api/login" && s.method == Method.POST) return login(s)
         if (!authorized(s)) return json(401, JSONObject().put("erro", "não autorizado"))
         return when {
             uri == "/api/status" && s.method == Method.GET -> json(200, status())
             uri == "/api/config" && s.method == Method.POST -> { saveConfig(body(s)); json(200, status()) }
             uri.startsWith("/api/files") -> files(s, uri)
+            uri == "/api/ai/chat" && s.method == Method.POST -> aiChat(s)
+            uri.startsWith("/api/ai") -> { val r = AiApi.handle(s.method.name, uri, s.parameters, cfg) { body(s) }; json(r.first, r.second) }
+            uri.startsWith("/api/mc") -> { val r = McApi.handle(s.method.name, uri, s.parameters) { body(s) }; json(r.first, r.second) }
             else -> json(404, JSONObject().put("erro", "não encontrado"))
         }
     }
@@ -87,7 +91,7 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
             .put("filesEnabled", cfg.filesEnabled)
             .put("filesRoot", fs.root.path)
             .put("battery", JSONObject().put("level", b.level).put("tempC", b.tempC).put("charging", b.charging))
-            .put("config", JSONObject().put("ramMb", cfg.ramMb).put("cores", cfg.cores).put("mode", cfg.mode).put("tempLimitC", cfg.tempLimitC))
+            .put("config", JSONObject().put("ramMb", cfg.ramMb).put("cores", cfg.cores).put("mode", cfg.mode).put("tempLimitC", cfg.tempLimitC).put("autoStartHub", cfg.autoStartHub).put("mcAutoStart", cfg.mcAutoStart))
             .put("modules", mods)
     }
 
@@ -102,9 +106,64 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
         }
         if (o.has("tempLimitC")) cfg.tempLimitC = o.getInt("tempLimitC").coerceIn(35, 60)
         if (o.has("filesEnabled")) cfg.filesEnabled = o.getBoolean("filesEnabled")
+        if (o.has("autoStartHub")) cfg.autoStartHub = o.getBoolean("autoStartHub")
+        if (o.has("mcAutoStart")) cfg.mcAutoStart = o.getBoolean("mcAutoStart")
+        if (o.has("aiApi")) cfg.aiApi = o.getBoolean("aiApi")
     }
 
     private fun err(m: String) = JSONObject().put("erro", m)
+
+    private fun rawBody(s: IHTTPSession): String {
+        val m = HashMap<String, String>()
+        s.parseBody(m)
+        return m["postData"] ?: "{}"
+    }
+
+    /** Chat do painel (precisa do token do PIN). Só repassa os campos seguros para o llama-server. */
+    private fun aiChat(s: IHTTPSession): Response {
+        val b = body(s)
+        val o = JSONObject().put("messages", b.optJSONArray("messages") ?: JSONArray()).put("stream", true)
+        if (b.has("temperature")) o.put("temperature", b.getDouble("temperature"))
+        o.put("max_tokens", minOf(b.optInt("max_tokens", 1024), 4096))
+        return aiProxy("/v1/chat/completions", o.toString())
+    }
+
+    private fun aiProxy(path: String, payload: String): Response {
+        if (Ai.state != McState.RUNNING) return json(503, err("a IA não está rodando"))
+        val c = java.net.URL("http://127.0.0.1:" + Ai.PORT + path).openConnection() as java.net.HttpURLConnection
+        c.requestMethod = "POST"
+        c.doOutput = true
+        c.connectTimeout = 5000
+        c.readTimeout = 600000
+        c.setRequestProperty("Content-Type", "application/json")
+        c.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+        val code = c.responseCode
+        val ins = if (code in 200..299) c.inputStream else (c.errorStream ?: java.io.ByteArrayInputStream("{}".toByteArray()))
+        val st = Response.Status.values().firstOrNull { it.requestStatus == code } ?: Response.Status.INTERNAL_ERROR
+        val r = newChunkedResponse(st, c.contentType ?: "application/json", ins)
+        r.addHeader("Cache-Control", "no-store")
+        return r
+    }
+
+    /** API compatível com OpenAI para outros apps da rede, protegida por chave. */
+    private fun openai(s: IHTTPSession, uri: String): Response {
+        fun cors(r: Response): Response {
+            r.addHeader("Access-Control-Allow-Origin", "*")
+            r.addHeader("Access-Control-Allow-Headers", "Authorization, Content-Type")
+            r.addHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            return r
+        }
+        if (s.method == Method.OPTIONS) return cors(newFixedLengthResponse(Response.Status.NO_CONTENT, "text/plain", ""))
+        if (!cfg.aiApi) return cors(json(403, err("a API da IA está desligada")))
+        val h = s.headers["authorization"] ?: ""
+        if (!MessageDigest.isEqual(h.toByteArray(), ("Bearer " + cfg.aiKey).toByteArray())) return cors(json(401, err("chave inválida")))
+        return cors(when {
+            uri == "/v1/models" && s.method == Method.GET -> json(200, JSONObject().put("object", "list").put("data",
+                JSONArray().put(JSONObject().put("id", if (Ai.activeModel.isEmpty()) "local" else Ai.activeModel).put("object", "model"))))
+            uri == "/v1/chat/completions" && s.method == Method.POST -> aiProxy("/v1/chat/completions", rawBody(s))
+            else -> json(404, err("não encontrado"))
+        })
+    }
 
     private fun files(s: IHTTPSession, uri: String): Response {
         if (!cfg.filesEnabled) return json(403, err("servidor de arquivos desligado"))

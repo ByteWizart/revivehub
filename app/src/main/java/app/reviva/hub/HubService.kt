@@ -25,10 +25,18 @@ class HubService : Service() {
     private val guard = object : Runnable {
         override fun run() {
             val limit = HubConfig(this@HubService).tempLimitC
-            val hot = SystemStats.battery(this@HubService).tempC >= limit
-            if (hot != HubState.paused) {
-                HubState.paused = hot
-                notify(if (hot) "Pausado: aparelho quente" else "Hub ativo")
+            val temp = SystemStats.battery(this@HubService).tempC
+            val hot = temp >= limit
+            if (hot && !HubState.paused) {
+                HubState.paused = true
+                notify("Pausado: aparelho quente")
+                Mc.pauseForHeat()
+                Ai.pauseForHeat()
+            } else if (!hot && HubState.paused && temp <= limit - 3) {
+                HubState.paused = false
+                notify("Hub ativo")
+                Mc.resumeAfterHeat()
+                Ai.resumeAfterHeat()
             }
             handler.postDelayed(this, 10000)
         }
@@ -49,6 +57,10 @@ class HubService : Service() {
                 val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
                 wifi = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "reviva:wifi").also { it.acquire() }
                 HubState.running = true
+                Mc.setup(applicationContext)
+                Ai.setup(applicationContext)
+                val c = HubConfig(this)
+                if (c.mcAutoStart && Mc.installedVersion() != null && Mc.eulaAccepted()) Mc.start()
                 handler.post(guard)
             } catch (e: Exception) {
                 HubState.error = "Não foi possível abrir a porta: " + (e.message ?: "erro")
@@ -60,6 +72,8 @@ class HubService : Service() {
 
     override fun onDestroy() {
         handler.removeCallbacks(guard)
+        Mc.stop()
+        Ai.stop()
         panel?.stop()
         panel = null
         try { wake?.release() } catch (_: Exception) {}

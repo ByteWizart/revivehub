@@ -37,6 +37,8 @@ class MainActivity : Activity() {
     private lateinit var toggle: Button
     private lateinit var monTv: TextView
     private lateinit var pathTv: TextView
+    private lateinit var mcTv: TextView
+    private lateinit var aiTv: TextView
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
     private fun gb(mb: Int) = String.format(Locale.getDefault(), "%.1f GB", mb / 1024.0)
@@ -154,7 +156,9 @@ class MainActivity : Activity() {
         val mods = box(card)
         mods.addView(tv("Servidores", 17f, ink, true))
         Modules.all.forEach {
-            if (it.available) mods.addView(tv(it.name + "  ·  ativo", 15f, ink, true), lp(10))
+            if (it.id == "minecraft") { mcTv = tv("", 15f, ink, true); mods.addView(mcTv, lp(10)) }
+            else if (it.id == "ai") { aiTv = tv("", 15f, ink, true); mods.addView(aiTv, lp(10)) }
+            else if (it.available) mods.addView(tv(it.name + "  ·  ativo", 15f, ink, true), lp(10))
             else mods.addView(tv(it.name + "  ·  etapa " + it.stage + ", em breve", 15f, muted), lp(10))
         }
         pathTv = tv("", 13f, muted)
@@ -193,6 +197,8 @@ class MainActivity : Activity() {
             urlTv.text = HubState.error ?: if (on) "http://" + SystemStats.localIp() + ":" + cfg.port else "Hub parado"
             toggle.text = if (on) "Parar hub" else "Iniciar hub"
             pathTv.text = "Pasta de arquivos: " + FileStore(this@MainActivity).root.path
+            mcTv.text = "Minecraft  ·  " + (if (on) Mc.label() else "hub parado")
+            aiTv.text = "IA local  ·  " + (if (on) Ai.label() else "hub parado")
             val b = SystemStats.battery(this@MainActivity)
             monTv.text = "Bateria " + b.level + "% · " + b.tempC + " °C" + (if (b.charging) " · carregando" else "") +
                 "\nRAM livre: " + SystemStats.availRamMb(this@MainActivity) + " MB · CPU do hub: " + SystemStats.hubCpuPercent() + "%" +

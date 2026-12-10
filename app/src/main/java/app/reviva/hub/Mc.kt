@@ -1,0 +1,471 @@
+package app.reviva.hub
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.text.SimpleDateFormat
+import java.util.ArrayDeque
+import java.util.Date
+import java.util.Locale
+import java.util.Properties
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+enum class McState { NOT_INSTALLED, INSTALLING, STOPPED, STARTING, RUNNING, STOPPING, ERROR }
+
+/** Servidor de Minecraft (Paper) como processo filho, usando os limites de recursos do hub. */
+object Mc {
+    private lateinit var ctx: Context
+    @Volatile var state = McState.NOT_INSTALLED
+    @Volatile var message = ""
+    @Volatile var restartNeeded = false
+    @Volatile private var proc: Process? = null
+    @Volatile private var wantRun = false
+    @Volatile private var heatPaused = false
+    private val players = LinkedHashSet<String>()
+    private val log = ArrayDeque<Pair<Long, String>>()
+    private var seq = 0L
+    private val lock = Any()
+    private val joinRe = Regex("(\\S+) joined the game")
+    private val leftRe = Regex("(\\S+) left the game")
+
+    private val dir get() = File(ctx.filesDir, "minecraft")
+    private val prefs get() = ctx.getSharedPreferences("mc", Context.MODE_PRIVATE)
+
+    fun setup(c: Context) {
+        ctx = c.applicationContext
+        if (state == McState.NOT_INSTALLED && installedVersion() != null) state = McState.STOPPED
+    }
+
+    fun installedVersion(): String? =
+        if (File(dir, "server.jar").exists()) prefs.getString("version", null) else null
+
+    fun eulaAccepted(): Boolean {
+        val f = File(dir, "eula.txt")
+        return f.exists() && f.readText().contains("eula=true")
+    }
+
+    fun acceptEula() {
+        dir.mkdirs()
+        File(dir, "eula.txt").writeText("eula=true\n")
+    }
+
+    fun bedrockInstalled() = File(dir, "plugins/Geyser-Spigot.jar").exists()
+
+    fun label(): String = when (state) {
+        McState.NOT_INSTALLED -> "não instalado"
+        McState.INSTALLING -> "instalando"
+        McState.STOPPED -> "parado"
+        McState.STARTING -> "iniciando"
+        McState.RUNNING -> "no ar (" + synchronized(players) { players.size } + " jogador(es))"
+        McState.STOPPING -> "parando"
+        McState.ERROR -> "erro"
+    }
+
+    // ---------- log ----------
+    fun addLog(line: String) {
+        synchronized(lock) {
+            seq++
+            log.addLast(Pair(seq, line))
+            while (log.size > 500) log.removeFirst()
+        }
+    }
+
+    fun logAfter(after: Long): JSONObject {
+        val arr = JSONArray()
+        var last = after
+        synchronized(lock) {
+            val a = if (after > seq) 0L else after
+            for (e in log) {
+                if (e.first > a) {
+                    arr.put(JSONObject().put("n", e.first).put("t", e.second))
+                    last = e.first
+                }
+            }
+            if (after > seq) last = seq
+        }
+        return JSONObject().put("lines", arr).put("seq", last)
+    }
+
+    private fun seqNow(): Long = synchronized(lock) { seq }
+
+    private fun waitLog(text: String, after: Long, timeoutMs: Long) {
+        val end = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < end) {
+            synchronized(lock) { for (e in log) if (e.first > after && e.second.contains(text)) return }
+            Thread.sleep(500)
+        }
+    }
+
+    // ---------- status ----------
+    fun status(): JSONObject {
+        val pl = synchronized(players) { ArrayList(players) }
+        return JSONObject()
+            .put("state", state.name)
+            .put("message", message)
+            .put("version", installedVersion() ?: "")
+            .put("players", JSONArray(pl))
+            .put("eula", eulaAccepted())
+            .put("bedrock", bedrockInstalled())
+            .put("restartNeeded", restartNeeded)
+            .put("ip", SystemStats.localIp())
+    }
+
+    // ---------- instalação ----------
+    private fun supported(v: String): Boolean {
+        val p = v.split('.').mapNotNull { s -> s.takeWhile { c -> c.isDigit() }.toIntOrNull() }
+        if (p.isEmpty()) return false
+        return p[0] >= 26 || (p[0] == 1 && p.getOrElse(1) { 0 } >= 17)
+    }
+
+    fun versions(): List<String> {
+        val g = JSONObject(Net.getJson("https://fill.papermc.io/v3/projects/paper")).getJSONObject("versions")
+        val out = ArrayList<String>()
+        val ks = g.keys()
+        while (ks.hasNext()) {
+            val arr = g.getJSONArray(ks.next())
+            for (i in 0 until arr.length()) out.add(arr.getString(i))
+        }
+        return out.filter { supported(it) }
+    }
+
+    fun install(version: String, bedrock: Boolean) {
+        synchronized(this) {
+            if (state != McState.NOT_INSTALLED && state != McState.STOPPED && state != McState.ERROR) return
+            if (proc != null) return
+            state = McState.INSTALLING
+            message = "Preparando..."
+        }
+        Thread {
+            try {
+                if (ctx.filesDir.usableSpace < 450L * 1024 * 1024) throw Exception("pouco espaço livre: são necessários uns 450 MB")
+                val major = JavaRuntime.majorFor(version)
+                JavaRuntime.install(ctx, major) { message = it }
+                message = "Procurando o Paper " + version + "..."
+                val builds = JSONArray(Net.getJson("https://fill.papermc.io/v3/projects/paper/versions/" + version + "/builds"))
+                var url: String? = null
+                var sha: String? = null
+                for (i in 0 until builds.length()) {
+                    val b = builds.getJSONObject(i)
+                    if (b.optString("channel") == "STABLE") {
+                        val d = b.getJSONObject("downloads").getJSONObject("server:default")
+                        url = d.getString("url")
+                        sha = d.optJSONObject("checksums")?.optString("sha256")?.takeIf { it.isNotEmpty() }
+                        break
+                    }
+                }
+                if (url == null) throw Exception("o Paper " + version + " ainda não tem build estável")
+                dir.mkdirs()
+                Net.download(url, File(dir, "server.jar"), sha) { d, t -> message = "Baixando o Paper: " + Net.pct(d, t) }
+                prefs.edit().putString("version", version).apply()
+                writeDefaultProps()
+                if (bedrock) installBedrockFiles()
+                message = ""
+                state = McState.STOPPED
+            } catch (e: Exception) {
+                message = "Falha na instalação: " + (e.message ?: e.javaClass.simpleName)
+                state = if (installedVersion() != null) McState.STOPPED else McState.NOT_INSTALLED
+            }
+        }.start()
+    }
+
+    private fun installBedrockFiles() {
+        val pl = File(dir, "plugins")
+        pl.mkdirs()
+        message = "Baixando o Geyser (Bedrock)..."
+        Net.download("https://download.geysermc.org/v2/projects/geyser/versions/latest/builds/latest/downloads/spigot",
+            File(pl, "Geyser-Spigot.jar"), null) { _, _ -> }
+        message = "Baixando o Floodgate..."
+        Net.download("https://download.geysermc.org/v2/projects/floodgate/versions/latest/builds/latest/downloads/spigot",
+            File(pl, "floodgate-spigot.jar"), null) { _, _ -> }
+        restartNeeded = state == McState.RUNNING
+    }
+
+    fun enableBedrock() {
+        if (state == McState.INSTALLING || installedVersion() == null) return
+        Thread {
+            try {
+                installBedrockFiles()
+                message = "Bedrock instalado. Reinicie o servidor para ativar."
+                restartNeeded = true
+            } catch (e: Exception) {
+                message = "Falha ao instalar o Bedrock: " + (e.message ?: "erro")
+            }
+        }.start()
+    }
+
+    private fun patchGeyser() {
+        val f = File(dir, "plugins/Geyser-Spigot/config.yml")
+        if (!bedrockInstalled() || !f.exists()) return
+        val re = Regex("auth-type:\\s*online")
+        val t = f.readText()
+        if (re.containsMatchIn(t)) {
+            f.writeText(t.replace(re, "auth-type: floodgate"))
+            restartNeeded = true
+            addLog("[Reviva] Geyser ajustado para Floodgate. Reinicie o servidor uma vez.")
+        }
+    }
+
+    // ---------- configurações (server.properties) ----------
+    private val defaults = linkedMapOf(
+        "motd" to "Reviva Hub", "max-players" to "10", "view-distance" to "6",
+        "simulation-distance" to "4", "server-port" to "25565", "difficulty" to "easy",
+        "gamemode" to "survival", "online-mode" to "true", "white-list" to "false"
+    )
+
+    private fun loadProps(): Properties {
+        val p = Properties()
+        val f = File(dir, "server.properties")
+        if (f.exists()) FileInputStream(f).use { p.load(it) }
+        return p
+    }
+
+    private fun saveProps(p: Properties) {
+        dir.mkdirs()
+        FileOutputStream(File(dir, "server.properties")).use { p.store(it, "Reviva Hub") }
+    }
+
+    private fun writeDefaultProps() {
+        if (File(dir, "server.properties").exists()) return
+        val p = Properties()
+        for ((k, v) in defaults) p.setProperty(k, v)
+        saveProps(p)
+    }
+
+    fun props(): JSONObject {
+        val p = loadProps()
+        val o = JSONObject()
+        for ((k, v) in defaults) o.put(k, p.getProperty(k, v))
+        return o
+    }
+
+    private fun valid(k: String, v: String): Boolean = when (k) {
+        "max-players" -> (v.toIntOrNull() ?: -1) in 1..200
+        "view-distance" -> (v.toIntOrNull() ?: -1) in 2..32
+        "simulation-distance" -> (v.toIntOrNull() ?: -1) in 2..32
+        "server-port" -> (v.toIntOrNull() ?: -1) in 1024..65535
+        "difficulty" -> v in listOf("peaceful", "easy", "normal", "hard")
+        "gamemode" -> v in listOf("survival", "creative", "adventure", "spectator")
+        "online-mode", "white-list" -> v == "true" || v == "false"
+        else -> v.length <= 100
+    }
+
+    fun setProps(o: JSONObject) {
+        val p = loadProps()
+        for (k in defaults.keys) {
+            if (!o.has(k)) continue
+            val v = o.get(k).toString().replace("\n", " ").replace("\r", " ").trim()
+            if (valid(k, v)) p.setProperty(k, v)
+        }
+        saveProps(p)
+        if (state == McState.RUNNING) restartNeeded = true
+    }
+
+    // ---------- execução ----------
+    fun start() {
+        synchronized(this) {
+            if (state != McState.STOPPED && state != McState.ERROR) return
+            if (installedVersion() == null) { message = "Instale o servidor primeiro"; return }
+            if (!eulaAccepted()) { message = "Aceite o EULA da Mojang para iniciar"; return }
+            wantRun = true
+            state = McState.STARTING
+            message = ""
+            restartNeeded = false
+        }
+        Thread { runLoop() }.start()
+    }
+
+    private fun alive(p: Process): Boolean = try { p.exitValue(); false } catch (e: IllegalThreadStateException) { true }
+
+    private fun runLoop() {
+        val crashes = ArrayList<Long>()
+        while (wantRun) {
+            val code = runOnce()
+            synchronized(players) { players.clear() }
+            if (!wantRun) break
+            if (code == -1) return
+            if (code == 0) { wantRun = false; break }
+            val now = System.currentTimeMillis()
+            crashes.add(now)
+            crashes.removeAll { now - it > 600000L }
+            if (crashes.size > 3) {
+                message = "O servidor caiu várias vezes e foi parado"
+                state = McState.ERROR
+                wantRun = false
+                return
+            }
+            addLog("[Reviva] O servidor caiu (código " + code + "). Reiniciando em 5 s...")
+            state = McState.STARTING
+            try { Thread.sleep(5000) } catch (_: InterruptedException) {}
+        }
+        if (state != McState.ERROR) state = McState.STOPPED
+    }
+
+    private fun fail(msg: String): Int {
+        message = msg
+        state = McState.ERROR
+        wantRun = false
+        return -1
+    }
+
+    private fun runOnce(): Int {
+        val ver = installedVersion() ?: return fail("Servidor não instalado")
+        val major = JavaRuntime.majorFor(ver)
+        val home = JavaRuntime.home(ctx, major)
+        val java = File(home, "bin/java")
+        if (!java.exists()) return fail("O Java " + major + " não está instalado. Reinstale o servidor.")
+        java.setExecutable(true, false)
+        val cfg = HubConfig(ctx)
+        val cores = if (cfg.mode == "eco") maxOf(1, cfg.cores / 2) else cfg.cores
+        val nice = when (cfg.mode) { "eco" -> 10; "balanced" -> 5; else -> 0 }
+        val tmp = File(ctx.cacheDir, "mc-tmp")
+        tmp.mkdirs()
+        val cmd = ArrayList<String>()
+        if (nice > 0 && File("/system/bin/nice").exists()) { cmd.add("/system/bin/nice"); cmd.add("-n"); cmd.add(nice.toString()) }
+        cmd.add(java.path)
+        cmd.add("-Xmx" + cfg.ramMb + "M")
+        cmd.add("-Xms" + minOf(cfg.ramMb, 256) + "M")
+        cmd.add("-XX:+UseSerialGC")
+        cmd.add("-XX:ActiveProcessorCount=" + cores)
+        cmd.add("-Djava.io.tmpdir=" + tmp.path)
+        cmd.add("-Dfile.encoding=UTF-8")
+        cmd.add("-jar")
+        cmd.add("server.jar")
+        cmd.add("--nogui")
+        val pb = ProcessBuilder(cmd).directory(dir).redirectErrorStream(true)
+        val env = pb.environment()
+        env["LD_LIBRARY_PATH"] = listOf(ctx.applicationInfo.nativeLibraryDir, File(home, "lib").path, File(home, "lib/server").path).joinToString(":")
+        env["JAVA_HOME"] = home.path
+        env["HOME"] = dir.path
+        env["TMPDIR"] = tmp.path
+        return try {
+            val p = pb.start()
+            proc = p
+            state = McState.STARTING
+            addLog("[Reviva] Iniciando o Paper " + ver + " com Java " + major + " (RAM " + cfg.ramMb + " MB, " + cores + " núcleo(s), modo " + cfg.mode + ")")
+            p.inputStream.bufferedReader().use { r ->
+                while (true) {
+                    val line = r.readLine() ?: break
+                    addLog(line)
+                    parse(line)
+                }
+            }
+            val code = p.waitFor()
+            proc = null
+            code
+        } catch (e: Exception) {
+            proc = null
+            fail("Não foi possível iniciar o Java: " + (e.message ?: e.javaClass.simpleName))
+        }
+    }
+
+    private fun parse(l: String) {
+        if (state == McState.STARTING && l.contains("Done (") && l.contains("For help")) {
+            state = McState.RUNNING
+            patchGeyser()
+        }
+        joinRe.find(l)?.let { synchronized(players) { players.add(it.groupValues[1]) } }
+        leftRe.find(l)?.let { synchronized(players) { players.remove(it.groupValues[1]) } }
+        if (l.contains("agree to the EULA")) message = "É preciso aceitar o EULA"
+        if (l.contains("FAILED TO BIND") || l.contains("Failed to bind")) message = "A porta já está em uso. Troque a porta nas configurações."
+    }
+
+    fun send(cmd: String): Boolean {
+        val p = proc ?: return false
+        return try {
+            synchronized(p) {
+                p.outputStream.write((cmd + "\n").toByteArray())
+                p.outputStream.flush()
+            }
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    fun stop() {
+        wantRun = false
+        val p = proc
+        if (p == null) {
+            if (state == McState.STARTING) state = McState.STOPPED
+            return
+        }
+        state = McState.STOPPING
+        send("stop")
+        Thread {
+            for (i in 0 until 60) {
+                if (!alive(p)) break
+                try { Thread.sleep(1000) } catch (_: InterruptedException) {}
+            }
+            if (alive(p)) { addLog("[Reviva] Forçando o encerramento"); p.destroy() }
+        }.start()
+    }
+
+    fun restart() {
+        Thread {
+            stop()
+            for (i in 0 until 90) {
+                if (state == McState.STOPPED || state == McState.ERROR) break
+                Thread.sleep(1000)
+            }
+            start()
+        }.start()
+    }
+
+    fun pauseForHeat() {
+        if (state == McState.RUNNING) {
+            heatPaused = true
+            addLog("[Reviva] Aparelho quente: o servidor será salvo e parado até esfriar.")
+            stop()
+        }
+    }
+
+    fun resumeAfterHeat() {
+        if (heatPaused) {
+            heatPaused = false
+            addLog("[Reviva] Aparelho esfriou: iniciando o servidor de novo.")
+            Thread { for (i in 0 until 90) { if (state == McState.STOPPED) break; Thread.sleep(1000) }; start() }.start()
+        }
+    }
+
+    // ---------- backup ----------
+    fun backupAsync() {
+        Thread {
+            try {
+                val worlds = listOf("world", "world_nether", "world_the_end").map { File(dir, it) }.filter { it.isDirectory }
+                if (worlds.isEmpty()) { message = "Ainda não há mundo para copiar. Inicie o servidor uma vez."; return@Thread }
+                message = "Fazendo backup..."
+                val running = state == McState.RUNNING
+                if (running) {
+                    val s = seqNow()
+                    send("save-off")
+                    send("save-all flush")
+                    waitLog("Saved the game", s, 25000)
+                }
+                try {
+                    val out = File(FileStore(ctx).root, "backups")
+                    out.mkdirs()
+                    val f = File(out, "mundo-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".zip")
+                    ZipOutputStream(FileOutputStream(f).buffered()).use { z ->
+                        for (w in worlds) {
+                            for (file in w.walkTopDown()) {
+                                if (!file.isFile || file.name == "session.lock") continue
+                                z.putNextEntry(ZipEntry(file.relativeTo(dir).path.replace('\\', '/')))
+                                FileInputStream(file).use { it.copyTo(z) }
+                                z.closeEntry()
+                            }
+                        }
+                    }
+                    message = "Backup salvo em Arquivos/backups/" + f.name
+                } finally {
+                    if (running) send("save-on")
+                }
+            } catch (e: Exception) {
+                message = "Falha no backup: " + (e.message ?: "erro")
+            }
+        }.start()
+    }
+}
