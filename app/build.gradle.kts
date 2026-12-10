@@ -1,0 +1,24 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+android {
+    namespace = "app.reviva.hub"
+    compileSdk = 34
+    defaultConfig {
+        applicationId = "app.reviva.hub"
+        minSdk = 21
+        // targetSdk 28 de propósito: permite executar binários dos servidores (etapas 2-4) no Android 10+
+        targetSdk = 28
+        versionCode = 1
+        versionName = "0.1.0"
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+}
+dependencies {
+    implementation("org.nanohttpd:nanohttpd:2.3.1")
+}

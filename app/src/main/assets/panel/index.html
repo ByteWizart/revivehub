@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Reviva Hub</title>
+<style>
+:root{--bg:#EDEAE3;--ink:#15171A;--card:#F7F5F0;--line:#D5D0C4;--mut:#565B62;--or:#FF5A1F}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main,#login{max-width:980px;margin:0 auto;padding:24px 16px 48px;display:grid;gap:16px}
+#login{max-width:380px;margin-top:10vh}
+h1{margin:0;font-size:28px;letter-spacing:-.02em}h2{margin:0 0 12px;font-size:17px}
+.bar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px}
+.k{color:var(--mut);font-size:14px}.v{font-size:26px;font-weight:700;margin-top:4px}
+input[type=range]{width:100%;margin:8px 0 14px;accent-color:var(--or)}
+input[type=password]{width:100%;min-height:44px;padding:0 12px;font:inherit;border:1px solid var(--ink);border-radius:12px;background:#fff;margin:8px 0 12px}
+button{font:inherit;cursor:pointer}
+.btn{min-height:44px;border:0;border-radius:12px;background:var(--or);color:var(--ink);font-weight:700;padding:0 18px;width:100%}
+.seg{display:flex;gap:8px;flex-wrap:wrap}
+.seg button{flex:1;min-height:44px;border:1px solid var(--ink);background:transparent;color:var(--ink);border-radius:12px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.row{display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.chip{padding:4px 10px;border-radius:999px;background:#E4E0D6;color:var(--mut);font-size:13px}
+#err{color:#B3261E;min-height:1.4em;margin:8px 0 0}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+[hidden]{display:none!important}
+</style></head><body>
+<form id="login" class="card" hidden>
+<h1>Reviva</h1><p class="k">Digite o PIN que aparece no app, no celular.</p>
+<label for="pin">PIN</label><input id="pin" type="password" inputmode="numeric" autocomplete="off">
+<button class="btn" type="submit">Entrar</button><p id="err" role="alert"></p>
+</form>
+<main id="app" hidden>
+<div class="bar"><h1>Reviva</h1><span class="k" id="dev"></span></div>
+<div class="grid">
+<div class="card"><div class="k">Memória livre</div><div class="v" id="ram"></div></div>
+<div class="card"><div class="k">Uso de CPU do hub</div><div class="v" id="cpu"></div></div>
+<div class="card"><div class="k">Bateria</div><div class="v" id="bat"></div></div>
+</div>
+<div class="grid">
+<div class="card"><h2>Recursos</h2>
+<label for="r" id="rl"></label><input id="r" type="range">
+<label for="c" id="cl"></label><input id="c" type="range">
+<label for="t" id="tl"></label><input id="t" type="range" min="35" max="60">
+<div class="seg" id="seg"><button data-m="eco">Econômico</button><button data-m="balanced">Equilibrado</button><button data-m="max">Máximo</button></div>
+<p class="k">GPU: sem root o Android não permite limitar.</p></div>
+<div class="card"><h2>Servidores</h2><div id="mods"></div></div>
+</div>
+</main>
+<script>
+const $=s=>document.querySelector(s);let T=sessionStorage.getItem('t'),busy=0;
+const gb=m=>(m/1024).toFixed(1).replace('.',',')+' GB';
+function show(a){$('#login').hidden=a;$('#app').hidden=!a}
+async function call(p,b){const r=await fetch(p,{method:b?'POST':'GET',headers:{Authorization:'Bearer '+T,'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined});
+if(r.status===401){T=null;sessionStorage.removeItem('t');show(false);throw new Error('401')}return r.json()}
+$('#login').onsubmit=async e=>{e.preventDefault();
+const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin:$('#pin').value})});
+const j=await r.json();if(j.token){T=j.token;sessionStorage.setItem('t',T);$('#err').textContent='';$('#pin').value='';show(true);load()}else $('#err').textContent=j.erro||'Erro'};
+function labels(){$('#rl').textContent='Memória para servidores: '+gb(+$('#r').value);$('#cl').textContent='Núcleos: '+$('#c').value+' de '+$('#c').max;$('#tl').textContent='Pausar acima de '+$('#t').value+' °C'}
+function render(s){
+$('#dev').textContent=s.device+' · Android '+s.android+' · '+s.ip;
+$('#ram').textContent=gb(s.ramFreeMb)+' de '+gb(s.ramTotalMb);$('#cpu').textContent=s.cpuHub+'%';
+$('#bat').textContent=s.battery.level+'% · '+s.battery.tempC+' °C';
+if(!busy){const r=$('#r'),c=$('#c'),t=$('#t');r.min=256;r.step=256;r.max=s.ramTotalMb;r.value=s.config.ramMb;
+c.min=1;c.max=s.cores;c.value=s.config.cores;t.value=s.config.tempLimitC;labels()}
+document.querySelectorAll('#seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===s.config.mode));
+const m=$('#mods');m.textContent='';s.modules.forEach(x=>{const d=document.createElement('div');d.className='row';
+const a=document.createElement('span');a.textContent=x.name;const c=document.createElement('span');c.className='chip';
+c.textContent=x.available?'Disponível':'Etapa '+x.stage;d.append(a,c);m.append(d)})}
+function load(){if(T)call('/api/status').then(render).catch(()=>{})}
+function save(o){call('/api/config',o).then(render).finally(()=>busy=0)}
+[['#r','ramMb'],['#c','cores'],['#t','tempLimitC']].forEach(([id,k])=>{const e=$(id);
+e.oninput=()=>{busy=1;labels()};e.onchange=()=>save({[k]:+e.value})});
+document.querySelectorAll('#seg button').forEach(b=>b.onclick=()=>save({mode:b.dataset.m}));
+if(T){show(true);load()}else show(false);setInterval(load,3000);
+</script></body></html>

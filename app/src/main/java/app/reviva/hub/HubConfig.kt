@@ -1,0 +1,40 @@
+package app.reviva.hub
+
+import android.content.Context
+import java.security.SecureRandom
+
+/** Configuração salva no aparelho: limites de recursos, modo, porta e PIN do painel. */
+class HubConfig(ctx: Context) {
+    private val p = ctx.applicationContext.getSharedPreferences("hub", Context.MODE_PRIVATE)
+    private val totalMb = SystemStats.totalRamMb(ctx)
+    private val maxCores = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
+
+    val port: Int get() = p.getInt("port", 8080)
+
+    var ramMb: Int
+        get() { val v = p.getInt("ramMb", 0); return if (v <= 0) (totalMb / 2 / 256 * 256).coerceAtLeast(256) else v }
+        set(v) = p.edit().putInt("ramMb", v).apply()
+
+    var cores: Int
+        get() { val v = p.getInt("cores", 0); return if (v <= 0) (maxCores / 2).coerceAtLeast(1) else v }
+        set(v) = p.edit().putInt("cores", v).apply()
+
+    /** "eco", "balanced" ou "max" */
+    var mode: String
+        get() = p.getString("mode", "balanced") ?: "balanced"
+        set(v) = p.edit().putString("mode", v).apply()
+
+    var tempLimitC: Int
+        get() = p.getInt("tempLimitC", 45)
+        set(v) = p.edit().putInt("tempLimitC", v).apply()
+
+    val pin: String
+        get() {
+            var s = p.getString("pin", null)
+            if (s == null) {
+                s = String.format("%06d", SecureRandom().nextInt(1000000))
+                p.edit().putString("pin", s).apply()
+            }
+            return s
+        }
+}
