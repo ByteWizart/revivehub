@@ -7,6 +7,6 @@ object Modules {
     val all = listOf(
         HubModule("files", "Arquivos", 2, true),
         HubModule("minecraft", "Minecraft", 3, true),
-        HubModule("ai", "IA local", 4, true)
+        HubModule("ai", "IA local", 4, false)
     )
 }

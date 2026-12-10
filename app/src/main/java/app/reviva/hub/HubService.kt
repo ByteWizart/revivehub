@@ -31,12 +31,10 @@ class HubService : Service() {
                 HubState.paused = true
                 notify("Pausado: aparelho quente")
                 Mc.pauseForHeat()
-                Ai.pauseForHeat()
             } else if (!hot && HubState.paused && temp <= limit - 3) {
                 HubState.paused = false
                 notify("Hub ativo")
                 Mc.resumeAfterHeat()
-                Ai.resumeAfterHeat()
             }
             handler.postDelayed(this, 10000)
         }
@@ -58,7 +56,6 @@ class HubService : Service() {
                 wifi = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "reviva:wifi").also { it.acquire() }
                 HubState.running = true
                 Mc.setup(applicationContext)
-                Ai.setup(applicationContext)
                 val c = HubConfig(this)
                 if (c.mcAutoStart && Mc.installedVersion() != null && Mc.eulaAccepted()) Mc.start()
                 handler.post(guard)
@@ -73,7 +70,6 @@ class HubService : Service() {
     override fun onDestroy() {
         handler.removeCallbacks(guard)
         Mc.stop()
-        Ai.stop()
         panel?.stop()
         panel = null
         try { wake?.release() } catch (_: Exception) {}

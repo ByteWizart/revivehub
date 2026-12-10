@@ -41,7 +41,7 @@ object Net {
 
     fun download(url: String, dest: File, sha256: String?, onProgress: (Long, Long) -> Unit) {
         val c = open(url)
-        val total = c.getHeaderField("Content-Length")?.toLongOrNull() ?: -1L
+        val total = c.contentLength.toLong()
         val md = MessageDigest.getInstance("SHA-256")
         dest.parentFile?.mkdirs()
         val tmp = File(dest.path + ".part")

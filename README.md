@@ -39,12 +39,3 @@ Os limites de memória, núcleos e o modo do hub valem para o servidor. O hub pa
   No Android Studio, copie-a de `<SDK>/ndk/<versão>/toolchains/llvm/prebuilt/*/sysroot/usr/lib/<triple>/` para `app/src/main/jniLibs/<abi>/`.
 - Portas: Java 25565 (TCP), Bedrock 19132 (UDP), na rede local.
 - Você precisa aceitar o EULA da Mojang (aka.ms/MinecraftEULA) no painel antes de iniciar.
-
-## Etapa 4: IA local
-Na seção **IA local** do painel web, o app instala o motor llama.cpp (build oficial para Android arm64, fixado na versão b13141 e conferido por SHA-256),
-baixa modelos pequenos do Hugging Face (ou de um link .gguf que você informar), carrega o modelo e abre um chat no próprio painel.
-- Só funciona em celulares de 64 bits (arm64). Precisa de uns 300 MB para o motor, mais o tamanho do modelo.
-- O motor roda só em 127.0.0.1. O acesso passa pelo hub: o chat do painel usa o PIN e a API para outros apps usa uma chave.
-- A API compatível com OpenAI fica em `http://IP-DO-CELULAR:8080/v1` (`/v1/chat/completions`, `/v1/models`) e só responde com a chave, depois de ligada no painel.
-- O limite de memória, os núcleos e o modo do hub valem para a IA, e a IA é pausada se o aparelho esquentar.
-- O app recusa carregar um modelo que não cabe no limite de memória ou na memória livre.

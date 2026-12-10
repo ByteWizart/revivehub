@@ -72,22 +72,6 @@ form.seg input{flex:3;min-width:0}
 <p><label class="k"><input type="checkbox" id="maut1"> Ligar o hub quando o celular reiniciar</label></p>
 <p><label class="k"><input type="checkbox" id="maut2"> Iniciar o Minecraft junto com o hub</label></p>
 </div></div>
-<div class="card" id="ai"><div class="bar"><h2>IA local</h2><span class="chip" id="aist"></span></div>
-<p class="k" id="aimsg" role="status"></p>
-<div id="airt" hidden><p class="k">Primeiro instale o motor de IA (llama.cpp). Ocupa uns 300 MB e só funciona em celular de 64 bits.</p><button class="btn" id="airti">Instalar motor de IA</button></div>
-<div id="aimain" hidden>
-<h2>Modelos</h2><div id="aimods"></div>
-<label class="k">Ou baixe outro modelo (link https terminando em .gguf)<br><input type="text" id="aiurl" placeholder="https://.../modelo.gguf" style="width:100%"></label>
-<p><button id="aiurlb">Baixar do link</button></p>
-<p><label class="k">Tamanho do contexto <select id="aictx"><option>1024</option><option selected>2048</option><option>4096</option><option>8192</option></select></label></p>
-<div class="seg"><button id="aihalt">Parar a IA</button></div>
-<div id="aichat" style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;height:300px;overflow:auto;margin:12px 0"></div>
-<form id="aif" class="seg"><input id="ai-in" type="text" placeholder="Pergunte alguma coisa" aria-label="Mensagem"><button>Enviar</button><button type="button" id="aistop">Parar resposta</button></form>
-<h2 style="margin-top:20px">API para outros apps</h2>
-<p><label class="k"><input type="checkbox" id="aiapi"> Liberar uma API compatível com OpenAI na rede</label></p>
-<p class="k" id="aiapiinfo"></p><button id="aikey">Gerar nova chave</button>
-<details style="margin-top:12px"><summary class="k">Log do motor de IA</summary><pre id="ailog" style="background:var(--ink);color:#EDEAE3;border-radius:12px;padding:12px;max-height:200px;overflow:auto;font:12px/1.4 ui-monospace,monospace;white-space:pre-wrap"></pre></details>
-</div></div>
 </main>
 <script>
 const $=s=>document.querySelector(s);let T=sessionStorage.getItem('t'),busy=0;
@@ -166,42 +150,5 @@ $('#mcmd').onsubmit=e=>{e.preventDefault();const i=$('#mc-in');if(i.value){mp('/
 $('#mpsave').onclick=()=>{const o={};document.querySelectorAll('#mprops [data-k]').forEach(i=>o[i.dataset.k]=i.type==='checkbox'?String(i.checked):i.value);mp('/api/mc/props',o).then(()=>mcPr=0)};
 $('#maut1').onchange=e=>save({autoStartHub:e.target.checked});$('#maut2').onchange=e=>save({mcAutoStart:e.target.checked});
 setInterval(()=>{if(T)mcLoad()},3000);setInterval(()=>{if(T)mcLog()},2000);
-const AS={NOT_INSTALLED:'Não instalada',INSTALLING:'Instalando',STOPPED:'Parada',STARTING:'Carregando o modelo',RUNNING:'No ar',STOPPING:'Parando',ERROR:'Erro'};
-let aiAfter=0,aiMsgs=[],aiBusy=0,aiCtl=null,aiSt='';
-const aiMp=(p,b)=>call(p,b||{}).then(aiLoad);
-const aiStart=f=>aiMp('/api/ai/start',{file:f,ctx:+$('#aictx').value});
-async function aiMods(){const j=await call('/api/ai/models');const box=$('#aimods');box.textContent='';const inst=new Set(j.installed.map(x=>x.file));
-const row=(label,file,id)=>{const r=el('div',null,'row');r.append(el('span',label));const has=inst.has(file);const b=el('button',has?'Usar':'Baixar');b.onclick=()=>has?aiStart(file):aiMp('/api/ai/download',{id}).then(aiMods);r.append(b);
-if(has){const d=el('button','Excluir');d.onclick=()=>{if(confirm('Excluir '+file+'?'))aiMp('/api/ai/delete',{file}).then(aiMods)};r.append(d)}box.append(r)};
-j.catalog.forEach(m=>row(m.name+' · ~'+m.mb+' MB',m.file,m.id));
-j.installed.filter(x=>!j.catalog.some(m=>m.file===x.file)).forEach(x=>row(x.file+' · '+x.mb+' MB',x.file,''))}
-async function aiLoad(){let s;try{s=await call('/api/ai/status')}catch(e){return}
-const first=!aiSt;aiSt=s.state;
-$('#aist').textContent=AS[s.state]+(s.state==='RUNNING'?' · '+s.model:'');$('#aimsg').textContent=s.message||'';
-$('#airt').hidden=s.runtime;$('#aimain').hidden=!s.runtime;$('#airti').disabled=s.busy||!s.supported;
-if(!s.supported)$('#aimsg').textContent='A IA local só funciona em celulares de 64 bits (arm64).';
-$('#aihalt').disabled=!(s.state==='RUNNING'||s.state==='STARTING');
-$('#aiapi').checked=s.api.enabled;$('#aiapiinfo').textContent=s.api.enabled?'Endereço: '+s.api.url+'  ·  Chave: '+s.api.key:'';
-if(first)$('#aictx').value=String(s.ctx);
-if(s.runtime&&(first||s.busy||/Modelo baixado/.test(s.message||'')))aiMods().catch(()=>{})}
-function addMsg(role,text){const d=document.createElement('div');d.style.cssText='margin:8px 0;padding:8px 12px;border-radius:12px;white-space:pre-wrap;max-width:88%;'+(role==='user'?'background:#15171A;color:#EDEAE3;margin-left:auto':'background:#E4E0D6');d.textContent=text;$('#aichat').append(d);$('#aichat').scrollTop=$('#aichat').scrollHeight;return d}
-async function aiSend(t){if(!t||aiBusy)return;aiMsgs.push({role:'user',content:t});addMsg('user',t);const out=addMsg('assistant','...');aiBusy=1;aiCtl=new AbortController();let txt='';
-try{const r=await fetch('/api/ai/chat',{method:'POST',headers:{Authorization:'Bearer '+T,'Content-Type':'application/json'},body:JSON.stringify({messages:aiMsgs}),signal:aiCtl.signal});
-if(!r.ok||!r.body){const j=await r.json().catch(()=>({}));out.textContent=j.erro||(j.error&&j.error.message)||'Erro';aiMsgs.pop();aiBusy=0;return}
-const rd=r.body.getReader(),dec=new TextDecoder();let buf='';
-while(true){const x=await rd.read();if(x.done)break;buf+=dec.decode(x.value,{stream:true});const lines=buf.split('\n');buf=lines.pop();
-for(const l of lines){if(!l.startsWith('data:'))continue;const d=l.slice(5).trim();if(d==='[DONE]')continue;
-try{const j=JSON.parse(d);const dl=(j.choices&&j.choices[0]&&j.choices[0].delta)||{};if(dl.content)txt+=dl.content;
-out.textContent=txt.replace(/<think>[\s\S]*?(<\/think>|$)/g,'').trim()||'Pensando...';$('#aichat').scrollTop=$('#aichat').scrollHeight}catch(e){}}}
-aiMsgs.push({role:'assistant',content:txt})}catch(e){if(e.name!=='AbortError')out.textContent='Erro: '+e.message}
-aiBusy=0}
-async function aiLog(){if(!$('#ai details').open)return;let j;try{j=await call('/api/ai/log?after='+aiAfter)}catch(e){return}const p=$('#ailog');
-if(j.seq<aiAfter){aiAfter=0;p.textContent='';return}if(j.lines.length){j.lines.forEach(x=>p.append(x.t+'\n'));aiAfter=j.seq;if(p.textContent.length>20000)p.textContent=p.textContent.slice(-12000);p.scrollTop=p.scrollHeight}}
-$('#airti').onclick=()=>aiMp('/api/ai/install');$('#aihalt').onclick=()=>aiMp('/api/ai/stop');
-$('#aiurlb').onclick=()=>{const u=$('#aiurl').value.trim();if(u)aiMp('/api/ai/download',{url:u}).then(()=>$('#aiurl').value='')};
-$('#aif').onsubmit=e=>{e.preventDefault();const i=$('#ai-in');const t=i.value.trim();i.value='';aiSend(t)};
-$('#aistop').onclick=()=>{if(aiCtl)aiCtl.abort()};
-$('#aiapi').onchange=e=>save({aiApi:e.target.checked}).then(aiLoad);$('#aikey').onclick=()=>aiMp('/api/ai/key');
-setInterval(()=>{if(T)aiLoad()},3000);setInterval(()=>{if(T)aiLog()},3000);
 if(T){show(true);load()}else show(false);setInterval(load,3000);
 </script></body></html>

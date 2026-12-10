@@ -36,25 +36,6 @@ class HubConfig(ctx: Context) {
         get() = p.getBoolean("mcAutoStart", false)
         set(v) = p.edit().putBoolean("mcAutoStart", v).apply()
 
-    var aiApi: Boolean
-        get() = p.getBoolean("aiApi", false)
-        set(v) = p.edit().putBoolean("aiApi", v).apply()
-
-    val aiKey: String
-        get() {
-            var k = p.getString("aiKey", null)
-            if (k == null) { k = newAiKey() }
-            return k
-        }
-
-    fun newAiKey(): String {
-        val b = ByteArray(16)
-        SecureRandom().nextBytes(b)
-        val k = "rv-" + b.joinToString("") { String.format("%02x", it) }
-        p.edit().putString("aiKey", k).apply()
-        return k
-    }
-
     var filesEnabled: Boolean
         get() = p.getBoolean("filesEnabled", true)
         set(v) = p.edit().putBoolean("filesEnabled", v).apply()
