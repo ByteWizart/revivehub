@@ -404,6 +404,28 @@ code{
         </div>
       </div>
 
+      <section class="card hero-card" data-sec="overview" id="remcard">
+        <div class="bar" style="margin-bottom:10px">
+          <div class="brand"><h2>Acesso Externo (fora da rede local)</h2><span class="chip" id="remst">Desativado</span></div>
+          <label class="chip"><input type="checkbox" id="remon"> Permitir acesso externo</label>
+        </div>
+        <div class="grid2" style="align-items:start">
+          <div>
+            <h3>Método de conexão</h3>
+            <div class="seg" id="remseg" style="margin-bottom:10px">
+              <button data-rm="tunnel">Túnel Público (4G / Wi-Fi)</button>
+              <button data-rm="upnp">UPnP Roteador</button>
+            </div>
+            <label class="k"><input type="checkbox" id="remmc"> Expor também Minecraft Java pela internet</label>
+          </div>
+          <div class="subcard">
+            <h3>Link público na internet</h3>
+            <div class="bar" style="margin-top:6px"><code id="remurl">Desativado</code><button class="sbtn pri" id="remcopy">Copiar link</button></div>
+            <div class="dim" id="remmsg" style="margin-top:8px">Ative acima para gerar um endereço acessível de qualquer celular ou PC fora do Wi-Fi.</div>
+          </div>
+        </div>
+      </section>
+
       <!-- ARQUIVOS -->
       <section class="card" id="files" data-sec="files">
         <div class="bar">
@@ -456,6 +478,10 @@ code{
             <div class="subcard">
               <h3>Bedrock (UDP)</h3>
               <div class="bar" style="margin-top:4px"><code id="mipbed">-</code><button class="sbtn" id="mbb">Ativar</button></div>
+            </div>
+            <div class="subcard" id="mippubcard" hidden>
+              <h3>Público (Internet)</h3>
+              <div class="bar" style="margin-top:4px"><code id="mippub">-</code><button class="sbtn pri" id="mcppub">Copiar IP</button></div>
             </div>
             <div class="subcard">
               <h3>Uptime &amp; Alocação</h3>
@@ -607,7 +633,7 @@ const gb=m=>(m/1024).toFixed(1).replace('.',',')+' GB';
 const sz=n=>n<1024?n+' B':n<1048576?(n/1024).toFixed(0)+' KB':n<1073741824?(n/1048576).toFixed(1)+' MB':(n/1073741824).toFixed(1)+' GB';
 const dt=ms=>ms?new Date(ms).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
 function el(t,txt,cls){const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e}
-function cp(text,btn){if(!navigator.clipboard){prompt('Copie:',text);return}navigator.clipboard.writeText(text).then(()=>{if(btn){const o=btn.textContent;btn.textContent='Copiado!';setTimeout(()=>btn.textContent=o,1400)}})}
+function cp(text,btn){const ok=()=>{if(btn){const o=btn.textContent;btn.textContent='Copiado!';setTimeout(()=>btn.textContent=o,1400)}};if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(text).then(ok).catch(()=>prompt('Copie:',text));return}try{const ta=document.createElement('textarea');ta.value=text;ta.style.position='fixed';ta.style.opacity='0';document.body.append(ta);ta.select();const s=document.execCommand('copy');ta.remove();if(s){ok();return}}catch(_){}prompt('Copie:',text)}
 function show(a){$('#loginWrap').hidden=a;$('#app').hidden=!a}
 async function call(p,b){const r=await fetch(p,{method:b?'POST':'GET',headers:{Authorization:'Bearer '+T,'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined});
 if(r.status===401){T=null;sessionStorage.removeItem('t');show(false);throw new Error('401')}return r.json()}
@@ -639,17 +665,27 @@ if(!busy){const r=$('#r'),c=$('#c'),t=$('#t'),b=$('#b');r.min=256;r.step=256;r.m
 c.min=1;c.max=s.cores;c.value=s.config.cores;t.value=s.config.tempLimitC;b.value=s.config.minBatteryPct||0;labels()}
 document.querySelectorAll('#seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===s.config.mode));
 const m=$('#mods');m.textContent='';
-const tabMap={files:'files',mc:'mc',ai:'ai'};
+const tabMap={files:'files',minecraft:'mc',ai:'ai'};
 s.modules.forEach(x=>{const d=el('div',null,'row');
 const a=el('span',x.name);a.style.fontWeight='600';
 const c=el('span',x.available?'Disponível':'Etapa '+x.stage,'chip '+(x.available?'ok':''));
 if(tabMap[x.id]){d.style.cursor='pointer';d.onclick=()=>setTab(tabMap[x.id])}
-d.append(a,c);m.append(d)})}
+d.append(a,c);m.append(d)})
+if(s.remote){const rm=s.remote;$('#remon').checked=!!rm.enabled;$('#remmc').checked=!!rm.mcTunnel;
+document.querySelectorAll('#remseg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.rm===rm.mode));
+setChip($('#remst'),!rm.enabled?'Desativado':rm.cgnat?'CGNAT':rm.active?'Online':'Conectando',!rm.enabled?'':rm.cgnat?'warn':rm.active?'ok':'warn');
+$('#remurl').textContent=rm.publicUrl||(rm.enabled?rm.statusText:'Desativado');
+$('#remcopy').disabled=!rm.publicUrl;
+$('#remmsg').textContent=rm.enabled?(rm.statusText+(rm.publicMcAddr?' · Minecraft: '+rm.publicMcAddr:'')):'Ative acima para gerar um endereço acessível de qualquer celular ou PC fora do Wi-Fi.'}}
 function load(){if(T)call('/api/status').then(render).catch(()=>{})}
 function save(o){call('/api/config',o).then(render).finally(()=>busy=0)}
 [['#r','ramMb'],['#c','cores'],['#t','tempLimitC'],['#b','minBatteryPct']].forEach(([id,k])=>{const e=$(id);
 e.oninput=()=>{busy=1;labels()};e.onchange=()=>save({[k]:+e.value})});
 $('#keep').onchange=e=>save({keepAwake:e.target.checked});
+$('#remon').onchange=e=>save({remoteEnabled:e.target.checked});
+$('#remmc').onchange=e=>save({remoteMcTunnel:e.target.checked});
+document.querySelectorAll('#remseg button').forEach(b=>b.onclick=()=>save({remoteMode:b.dataset.rm}));
+$('#remcopy').onclick=()=>{const u=$('#remurl').textContent;if(u&&u.startsWith('http'))cp(u,$('#remcopy'))};
 document.querySelectorAll('#seg button').forEach(b=>b.onclick=()=>save({mode:b.dataset.m}));
 
 // ---------- ARQUIVOS ----------
@@ -771,6 +807,8 @@ $('#mgo').disabled=!(s.state==='STOPPED'||s.state==='ERROR');$('#mhalt').disable
 $('#mipjava').textContent=s.ip+':'+mcPort;
 $('#mipbed').textContent=s.bedrock?(s.ip+':19132'):'Desativado';
 $('#mbb').textContent=s.bedrock?'Copiar':'Ativar Bedrock';
+$('#mippubcard').hidden=!s.remoteAddr;
+if(s.remoteAddr)$('#mippub').textContent=s.remoteAddr;
 $('#mres').textContent='RAM: '+s.ramMb+' MB · Núcleos: '+s.cores;
 $('#muptime').textContent=s.state==='RUNNING'?fmtUp(mcStartTs):MS[s.state];
 $('#mpltitle').textContent='Jogadores online ('+s.players.length+')';
@@ -794,6 +832,7 @@ $('#mgo').onclick=()=>mp('/api/mc/start');$('#mhalt').onclick=()=>mp('/api/mc/st
 $('#mbk').onclick=()=>mp('/api/mc/backup').then(()=>setTimeout(mcBackups,2500));
 $('#mbk2').onclick=()=>mp('/api/mc/backup').then(()=>setTimeout(mcBackups,2500));
 $('#mcpjava').onclick=()=>cp($('#mipjava').textContent,$('#mcpjava'));
+$('#mcppub').onclick=()=>cp($('#mippub').textContent,$('#mcppub'));
 $('#mbb').onclick=()=>{if($('#mipbed').textContent!=='Desativado')cp($('#mipbed').textContent,$('#mbb'));else mp('/api/mc/bedrock')};
 $('#mplist').onclick=()=>mp('/api/mc/command',{cmd:'list'});
 $('#plupbtn').onclick=()=>$('#plfin').click();

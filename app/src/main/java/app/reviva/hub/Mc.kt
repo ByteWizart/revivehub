@@ -117,6 +117,7 @@ object Mc {
             .put("ramMb", cfg.ramMb)
             .put("cores", cfg.cores)
             .put("ip", SystemStats.localIp())
+            .put("remoteAddr", RemoteAccess.publicMcAddr ?: "")
     }
 
     // ---------- instalação ----------

@@ -110,6 +110,17 @@ class MainActivity : Activity() {
     private lateinit var batBar: SeekBar
     private lateinit var batTv: TextView
 
+    private lateinit var remoteHeroBox: LinearLayout
+    private lateinit var remoteHeroUrlTv: TextView
+    private lateinit var remoteHeroBadge: TextView
+    private lateinit var remoteHeroMcTv: TextView
+    private lateinit var swRemote: Switch
+    private lateinit var swRemoteMc: Switch
+    private lateinit var remoteModeRg: RadioGroup
+    private lateinit var remoteTokenEt: EditText
+    private lateinit var remoteSettingsUrlTv: TextView
+    private lateinit var remoteSettingsBadge: TextView
+
     private val navTabs = ArrayList<LinearLayout>()
     private val navLabels = ArrayList<TextView>()
     private val navBars = ArrayList<View>()
@@ -426,6 +437,41 @@ class MainActivity : Activity() {
             setOnClickListener { copyText("Link", "http://" + SystemStats.localIp() + ":" + cfg.port) }
         }, LinearLayout.LayoutParams(0, -2, 1f))
         heroBox.addView(quickRow, lp(10))
+
+        // External (Internet) URL strip when remote access is enabled
+        remoteHeroBox = cardBox(headerBg, warmLine, 14, 12).apply {
+            visibility = if (cfg.remoteEnabled) View.VISIBLE else View.GONE
+        }
+        val remHead = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        remHead.addView(tv("LINK EXTERNO (INTERNET)", 10.5f, muted, bold = true, caps = true), LinearLayout.LayoutParams(0, -2, 1f))
+        remoteHeroBadge = tv("Aguardando", 11f, muted, bold = true).apply {
+            setPadding(dp(8), dp(3), dp(8), dp(3))
+            background = solidDrawable(chipBg, line, 999)
+        }
+        remHead.addView(remoteHeroBadge)
+        remoteHeroBox.addView(remHead)
+        remoteHeroUrlTv = tv("Aguardando hub iniciar...", 13.5f, amber, bold = true, mono = true)
+        remoteHeroBox.addView(remoteHeroUrlTv, lp(4))
+        remoteHeroMcTv = tv("", 12f, muted, mono = true).apply { visibility = View.GONE }
+        remoteHeroBox.addView(remoteHeroMcTv, lp(4))
+        val remAct = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        remAct.addView(outlineBtn("Copiar link externo", ink, line, surface2).apply {
+            setOnClickListener {
+                val u = RemoteAccess.publicUrl
+                if (u.isNullOrEmpty()) toast("Link externo ainda não disponível")
+                else copyText("Link externo", u)
+            }
+        }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
+        remAct.addView(outlineBtn("Abrir link", amber, warmLine, flameSoft).apply {
+            setOnClickListener {
+                val u = RemoteAccess.publicUrl
+                if (u.isNullOrEmpty()) toast("Link externo ainda não disponível")
+                else startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u)))
+            }
+        })
+        remoteHeroBox.addView(remAct, lp(8))
+        heroBox.addView(remoteHeroBox, lp(12))
+
         tabPanel.addView(heroBox)
 
         // Telemetria card with 2x2 metric tiles + live bars
@@ -625,6 +671,110 @@ class MainActivity : Activity() {
         netCard.addView(pinSetRow, lp(8))
         tabSettings.addView(netCard)
 
+        val remoteCard = cardBox(card, if (cfg.remoteEnabled) warmLine else line)
+        val rcHead = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        rcHead.addView(tv("ACESSO EXTERNO (INTERNET)", 11.5f, muted, bold = true, caps = true), LinearLayout.LayoutParams(0, -2, 1f))
+        remoteSettingsBadge = tv("Desativado", 11f, muted, bold = true).apply {
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+            background = solidDrawable(chipBg, line, 999)
+        }
+        rcHead.addView(remoteSettingsBadge)
+        remoteCard.addView(rcHead)
+        swRemote = switchRow("Permitir acesso fora da rede local", cfg.remoteEnabled) {
+            cfg.remoteEnabled = it
+            remoteCard.background = solidDrawable(card, if (it) warmLine else line, 18)
+            RemoteAccess.sync(this)
+            toast(if (it) "Acesso externo ativado" else "Acesso externo desativado")
+        }
+        remoteCard.addView(swRemote, lp(8))
+        remoteCard.addView(divider())
+        remoteCard.addView(tv("Método de conexão externa", 13.5f, muted))
+        remoteModeRg = RadioGroup(this)
+        val rModes = listOf(
+            "tunnel" to "Túnel Público (Recomendado — funciona em 4G/Wi-Fi sem abrir portas)",
+            "upnp" to "UPnP no Roteador (abre porta direto no Wi-Fi da casa)"
+        )
+        var rIdx = 0
+        rModes.forEachIndexed { i, (k, n) ->
+            val rb = RadioButton(this).apply {
+                text = n
+                tag = k
+                id = View.generateViewId()
+                minHeight = dp(48)
+                textSize = 13.5f
+                setTextColor(ink)
+                buttonTintList = ColorStateList(
+                    arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                    intArrayOf(amber, muted)
+                )
+            }
+            remoteModeRg.addView(rb)
+            if (k == cfg.remoteMode) rIdx = i
+        }
+        remoteModeRg.check(remoteModeRg.getChildAt(rIdx).id)
+        remoteModeRg.setOnCheckedChangeListener { g, id ->
+            val tag = g.findViewById<RadioButton>(id)?.tag as? String ?: return@setOnCheckedChangeListener
+            if (cfg.remoteMode != tag) {
+                cfg.remoteMode = tag
+                RemoteAccess.sync(this)
+            }
+        }
+        remoteCard.addView(remoteModeRg, lp(4))
+        remoteCard.addView(divider())
+        swRemoteMc = switchRow("Expor também Minecraft Java pela internet", cfg.remoteMcTunnel) {
+            cfg.remoteMcTunnel = it
+            RemoteAccess.sync(this)
+        }
+        remoteCard.addView(swRemoteMc)
+        remoteCard.addView(divider())
+        remoteCard.addView(tv("Link público atual", 13f, muted))
+        val remPreview = cardBox(headerBg, line, 12, 10)
+        remoteSettingsUrlTv = tv("Desativado", 13f, amber, bold = true, mono = true)
+        remPreview.addView(remoteSettingsUrlTv)
+        remoteCard.addView(remPreview, lp(6))
+        val remBtns = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        remBtns.addView(outlineBtn("Copiar link externo", ink, line, surface2).apply {
+            setOnClickListener {
+                val u = RemoteAccess.publicUrl
+                if (u.isNullOrEmpty()) toast("Nenhum link externo ativo")
+                else copyText("Link externo", u)
+            }
+        }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
+        remBtns.addView(outlineBtn("Copiar IP MC", ink, line, surface2).apply {
+            setOnClickListener {
+                val m = RemoteAccess.publicMcAddr
+                if (m.isNullOrEmpty()) toast("Endereço público do Minecraft não está ativo")
+                else copyText("IP Minecraft", m)
+            }
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        remoteCard.addView(remBtns, lp(8))
+        remoteCard.addView(divider())
+        remoteCard.addView(tv("Token Pinggy (opcional — evita expirar em 60 min)", 13f, muted))
+        val tokRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        remoteTokenEt = EditText(this).apply {
+            hint = "Cole o token ou deixe vazio"
+            setText(cfg.remoteToken)
+            setTextColor(ink)
+            setHintTextColor(dim)
+            textSize = 14f
+            typeface = Typeface.MONOSPACE
+            minHeight = dp(48)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = solidDrawable(headerBg, line, 12)
+        }
+        val saveTokBtn = outlineBtn("Salvar", amber, warmLine, flameSoft).apply {
+            setOnClickListener {
+                cfg.remoteToken = remoteTokenEt.text.toString()
+                RemoteAccess.sync(this@MainActivity)
+                toast("Token atualizado")
+            }
+        }
+        tokRow.addView(remoteTokenEt, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
+        tokRow.addView(saveTokBtn)
+        remoteCard.addView(tokRow, lp(6))
+        remoteCard.addView(tv("Segurança: o acesso externo continua exigindo seu PIN de 6 dígitos.", 12f, dim), lp(8))
+        tabSettings.addView(remoteCard, lp(14))
+
         val bootCard = cardBox(card, line)
         bootCard.addView(tv("INICIALIZAÇÃO E ENERGIA", 11.5f, muted, bold = true, caps = true))
         swBoot = switchRow("Ligar o CellHost ao reiniciar o aparelho", cfg.autoStartHub) { cfg.autoStartHub = it }
@@ -733,6 +883,13 @@ class MainActivity : Activity() {
         swMc.isChecked = cfg.mcAutoStart
         swAi.isChecked = cfg.aiAutoStart
         swAiApi.isChecked = cfg.aiApi
+        swRemote.isChecked = cfg.remoteEnabled
+        swRemoteMc.isChecked = cfg.remoteMcTunnel
+        remoteTokenEt.setText(cfg.remoteToken)
+        for (i in 0 until remoteModeRg.childCount) {
+            val rb = remoteModeRg.getChildAt(i) as? RadioButton
+            if (rb?.tag == cfg.remoteMode) remoteModeRg.check(rb.id)
+        }
         aiKeyTv.text = cfg.aiKey
         pinTv.text = cfg.pin
         pinSettingsTv.text = cfg.pin
@@ -776,6 +933,48 @@ class MainActivity : Activity() {
             urlTv.text = HubState.error ?: if (on) "http://" + SystemStats.localIp() + ":" + cfg.port else "Servidor offline"
             heroSubTv.text = if (on) "ONLINE · PORTA ${cfg.port}" else "PORTA ${cfg.port}"
             pathTv.text = "Pasta raiz: " + FileStore(this@MainActivity).root.path
+
+            // External access live status
+            val remOn = cfg.remoteEnabled
+            remoteHeroBox.visibility = if (remOn) View.VISIBLE else View.GONE
+            val remUrl = RemoteAccess.publicUrl
+            val remMc = RemoteAccess.publicMcAddr
+            when {
+                !remOn -> {
+                    styleBadge(remoteSettingsBadge, "Desativado", muted, chipBg, line)
+                    remoteSettingsUrlTv.text = "Desativado"
+                }
+                !on -> {
+                    styleBadge(remoteHeroBadge, "Hub parado", muted, chipBg, line)
+                    styleBadge(remoteSettingsBadge, "Hub parado", muted, chipBg, line)
+                    remoteHeroUrlTv.text = "Inicie o servidor para abrir o acesso externo"
+                    remoteSettingsUrlTv.text = "Inicie o servidor para gerar o link público"
+                }
+                RemoteAccess.active && !remUrl.isNullOrEmpty() -> {
+                    val isWarn = RemoteAccess.cgnatWarning
+                    if (isWarn) {
+                        styleBadge(remoteHeroBadge, "CGNAT", warnText, warnBg, warnBorder)
+                        styleBadge(remoteSettingsBadge, "CGNAT", warnText, warnBg, warnBorder)
+                    } else {
+                        styleBadge(remoteHeroBadge, "● Internet", okText, okBg, okBorder)
+                        styleBadge(remoteSettingsBadge, "● Online", okText, okBg, okBorder)
+                    }
+                    remoteHeroUrlTv.text = remUrl
+                    remoteSettingsUrlTv.text = remUrl + (if (isWarn) "\nAviso: CGNAT detectado (tente Túnel Público)" else "")
+                }
+                else -> {
+                    styleBadge(remoteHeroBadge, "Conectando", warnText, warnBg, warnBorder)
+                    styleBadge(remoteSettingsBadge, "Conectando", warnText, warnBg, warnBorder)
+                    remoteHeroUrlTv.text = RemoteAccess.statusText
+                    remoteSettingsUrlTv.text = RemoteAccess.statusText
+                }
+            }
+            if (!remMc.isNullOrEmpty() && remOn && on) {
+                remoteHeroMcTv.visibility = View.VISIBLE
+                remoteHeroMcTv.text = "Minecraft Internet: $remMc"
+            } else {
+                remoteHeroMcTv.visibility = View.GONE
+            }
 
             // Modules
             if (!on) {

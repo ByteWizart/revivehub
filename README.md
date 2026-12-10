@@ -11,6 +11,7 @@ Funciona a partir do **Android 5.0 (Lollipop)** e gerencia servidores de **Arqui
 ### 1. Hub & Painel de Controle (App + Web)
 - **Painel web na rede local** em HTTP com autenticação por **PIN de 6 dígitos** (com bloqueio temporário após 5 tentativas incorretas).
 - **Controle de recursos**: ajuste de memória RAM máxima, quantidade de núcleos de CPU e perfis de energia (*Econômico*, *Equilibrado*, *Máximo*).
+- **Acesso externo (fora da rede local)**: opção nas configurações para liberar o painel (e opcionalmente o servidor Minecraft Java) pela internet usando **Túnel Público HTTPS/TCP** (funciona no 4G/Wi-Fi mesmo atrás de CGNAT) ou **UPnP automático no roteador**, mantendo proteção por PIN.
 - **Proteção térmica e de bateria**: pausa automaticamente os servidores quando o aparelho atinge o limite de temperatura (`35–60 °C`) ou cai abaixo da bateria mínima configurada (quando fora do carregador), retomando ao estabilizar.
 - **Inicialização e energia**: opção de iniciar o hub automaticamente ao ligar o aparelho (`BOOT_COMPLETED`), manter CPU/Wi-Fi acordados (`WakeLock`) e trocar a porta do painel (`1024–65535`).
 

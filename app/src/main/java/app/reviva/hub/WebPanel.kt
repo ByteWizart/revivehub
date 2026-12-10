@@ -111,7 +111,11 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
                 .put("autoStartHub", cfg.autoStartHub)
                 .put("mcAutoStart", cfg.mcAutoStart)
                 .put("aiAutoStart", cfg.aiAutoStart)
-                .put("aiApi", cfg.aiApi))
+                .put("aiApi", cfg.aiApi)
+                .put("remoteEnabled", cfg.remoteEnabled)
+                .put("remoteMode", cfg.remoteMode)
+                .put("remoteMcTunnel", cfg.remoteMcTunnel))
+            .put("remote", RemoteAccess.statusJson())
             .put("modules", mods)
     }
 
@@ -132,6 +136,12 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
         if (o.has("mcAutoStart")) cfg.mcAutoStart = o.getBoolean("mcAutoStart")
         if (o.has("aiAutoStart")) cfg.aiAutoStart = o.getBoolean("aiAutoStart")
         if (o.has("aiApi")) cfg.aiApi = o.getBoolean("aiApi")
+        var remoteChanged = false
+        if (o.has("remoteEnabled")) { cfg.remoteEnabled = o.getBoolean("remoteEnabled"); remoteChanged = true }
+        if (o.has("remoteMode")) { cfg.remoteMode = o.getString("remoteMode"); remoteChanged = true }
+        if (o.has("remoteMcTunnel")) { cfg.remoteMcTunnel = o.getBoolean("remoteMcTunnel"); remoteChanged = true }
+        if (o.has("remoteToken")) { cfg.remoteToken = o.optString("remoteToken", ""); remoteChanged = true }
+        if (remoteChanged) RemoteAccess.sync(ctx)
     }
 
     private fun err(m: String) = JSONObject().put("erro", m)

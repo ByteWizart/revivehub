@@ -67,6 +67,7 @@ class HubService : Service() {
                 Ai.setup(applicationContext)
                 if (c.mcAutoStart && Mc.installedVersion() != null && Mc.eulaAccepted()) Mc.start()
                 if (c.aiAutoStart) Ai.autoStart()
+                RemoteAccess.sync(applicationContext)
                 handler.post(guard)
             } catch (e: Exception) {
                 HubState.error = "Não foi possível abrir a porta: " + (e.message ?: "erro")
@@ -78,6 +79,7 @@ class HubService : Service() {
 
     override fun onDestroy() {
         handler.removeCallbacks(guard)
+        RemoteAccess.stop()
         Mc.stop()
         Ai.stop()
         panel?.stop()

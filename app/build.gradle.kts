@@ -14,6 +14,7 @@ android {
         versionName = "0.4.0"
     }
     compileOptions {
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -37,6 +38,8 @@ android {
     }
 }
 dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")
     implementation("org.nanohttpd:nanohttpd:2.3.1")
     implementation("org.tukaani:xz:1.9")
+    implementation("com.github.mwiede:jsch:0.2.21")
 }

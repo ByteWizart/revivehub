@@ -89,4 +89,21 @@ class HubConfig(ctx: Context) {
         p.edit().putString("aiKey", s).apply()
         return s
     }
+
+    var remoteEnabled: Boolean
+        get() = p.getBoolean("remoteEnabled", false)
+        set(v) = p.edit().putBoolean("remoteEnabled", v).apply()
+
+    /** "tunnel" (Pinggy HTTPS/TCP) ou "upnp" (roteador UPnP IGD) */
+    var remoteMode: String
+        get() = p.getString("remoteMode", "tunnel") ?: "tunnel"
+        set(v) = p.edit().putString("remoteMode", if (v == "upnp") "upnp" else "tunnel").apply()
+
+    var remoteToken: String
+        get() = p.getString("remoteToken", "") ?: ""
+        set(v) = p.edit().putString("remoteToken", v.trim()).apply()
+
+    var remoteMcTunnel: Boolean
+        get() = p.getBoolean("remoteMcTunnel", false)
+        set(v) = p.edit().putBoolean("remoteMcTunnel", v).apply()
 }
