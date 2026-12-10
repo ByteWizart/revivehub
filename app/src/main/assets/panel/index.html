@@ -31,21 +31,33 @@ select,input[type=text],input[type=number]{min-height:40px;font:inherit;border:1
 .msg.a{align-self:flex-start;background:#EDEAE3;color:var(--ink)}
 form.seg input{flex:3;min-width:0}
 code{background:#E4E0D6;padding:2px 6px;border-radius:6px;font-size:13px;word-break:break-all}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;position:sticky;top:0;z-index:5;background:var(--bg);padding:8px 0}
+.tabs button{min-height:40px;padding:0 14px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;font-weight:600}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.brand{display:flex;align-items:center;gap:10px}
 [hidden]{display:none!important}
 </style></head><body>
 <form id="login" class="card" hidden>
-<h1>Reviva</h1><p class="k">Digite o PIN que aparece no app, no celular.</p>
+<div class="brand"><svg width="34" height="34" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#15171A"/><rect x="14" y="14" width="36" height="36" rx="8" fill="none" stroke="#FF5A1F" stroke-width="4"/><path d="M32 16l4 12 12 4-12 4-4 12-4-12-12-4 12-4z" fill="#EDEAE3" stroke="#FF5A1F" stroke-width="2"/></svg><h1>Reviva</h1></div>
+<p class="k">Digite o PIN que aparece no app, no celular.</p>
 <label for="pin">PIN</label><input id="pin" type="password" inputmode="numeric" autocomplete="off">
 <button class="btn" type="submit">Entrar</button><p id="err" role="alert"></p>
 </form>
 <main id="app" hidden>
-<div class="bar"><h1>Reviva</h1><span class="k" id="dev"></span></div>
-<div class="grid">
+<div class="bar"><div class="brand"><svg width="36" height="36" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#15171A"/><rect x="14" y="14" width="36" height="36" rx="8" fill="none" stroke="#FF5A1F" stroke-width="4"/><path d="M32 16l4 12 12 4-12 4-4 12-4-12-12-4 12-4z" fill="#EDEAE3" stroke="#FF5A1F" stroke-width="2"/></svg><h1>Reviva</h1></div><span class="k" id="dev"></span></div>
+<nav class="tabs" id="ptabs" aria-label="Seções">
+<button data-tab="overview" aria-selected="true">Visão geral</button>
+<button data-tab="files">Arquivos</button>
+<button data-tab="mc">Minecraft</button>
+<button data-tab="ai">IA local</button>
+<button data-tab="all">Tudo</button>
+</nav>
+<div class="grid" data-sec="overview">
 <div class="card"><div class="k">Memória livre</div><div class="v" id="ram"></div></div>
 <div class="card"><div class="k">Uso de CPU do hub</div><div class="v" id="cpu"></div></div>
 <div class="card"><div class="k">Bateria</div><div class="v" id="bat"></div></div>
 </div>
-<div class="grid">
+<div class="grid" data-sec="overview">
 <div class="card"><h2>Recursos</h2>
 <label for="r" id="rl"></label><input id="r" type="range">
 <label for="c" id="cl"></label><input id="c" type="range">
@@ -56,12 +68,12 @@ code{background:#E4E0D6;padding:2px 6px;border-radius:6px;font-size:13px;word-br
 <p class="k">GPU: sem root o Android não permite limitar.</p></div>
 <div class="card"><h2>Servidores</h2><div id="mods"></div></div>
 </div>
-<div class="card" id="files"><div class="bar"><h2>Arquivos</h2><label><input type="checkbox" id="fon"> Servidor de arquivos ligado</label></div>
+<div class="card" id="files" data-sec="files"><div class="bar"><h2>Arquivos</h2><label><input type="checkbox" id="fon"> Servidor de arquivos ligado</label></div>
 <p class="k" id="froot"></p>
 <div class="bar"><div id="crumb" class="k"></div><div class="seg" style="flex:none"><button id="mk">Nova pasta</button><button id="up">Enviar arquivos</button></div></div>
 <input type="file" id="fin" multiple hidden>
 <div id="flist"></div></div>
-<div class="card" id="mc"><div class="bar"><h2>Minecraft</h2><span class="chip" id="mst"></span></div>
+<div class="card" id="mc" data-sec="mc"><div class="bar"><h2>Minecraft</h2><span class="chip" id="mst"></span></div>
 <p class="k" id="mmsg" role="status"></p>
 <div id="minst"><label for="mver">Versão do Minecraft</label> <select id="mver"></select>
 <p><label class="k"><input type="checkbox" id="mbed"> Aceitar jogadores Bedrock (Geyser)</label></p>
@@ -79,7 +91,7 @@ code{background:#E4E0D6;padding:2px 6px;border-radius:6px;font-size:13px;word-br
 <p><label class="k"><input type="checkbox" id="maut1"> Ligar o hub quando o celular reiniciar</label></p>
 <p><label class="k"><input type="checkbox" id="maut2"> Iniciar o Minecraft junto com o hub</label></p>
 </div></div>
-<div class="card" id="ai"><div class="bar"><h2>IA local</h2><span class="chip" id="aist"></span></div>
+<div class="card" id="ai" data-sec="ai"><div class="bar"><h2>IA local</h2><span class="chip" id="aist"></span></div>
 <p class="k" id="aimsg" role="status"></p>
 <div id="aiinst">
 <button class="btn" id="aiins">Instalar motor de IA (llama.cpp)</button>
@@ -220,6 +232,9 @@ const parts=buf.split('\n');buf=parts.pop();
 for(const ln of parts){const s=ln.trim();if(!s.startsWith('data:'))continue;const d=s.slice(5).trim();if(d==='[DONE]')continue;
 try{const j=JSON.parse(d);const tok=j.choices&&j.choices[0]&&j.choices[0].delta&&j.choices[0].delta.content;if(tok){full+=tok;am.textContent=full;box.scrollTop=box.scrollHeight}}catch(_){}}}
 if(full)chatHist.push({role:'assistant',content:full});else am.textContent='(sem resposta)'}catch(err){am.textContent='Erro ao conversar com a IA'}};
+function setTab(k){document.querySelectorAll('#ptabs button').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===k)));document.querySelectorAll('[data-sec]').forEach(el=>{el.hidden=k!=='all'&&el.dataset.sec!==k})}
+document.querySelectorAll('#ptabs button').forEach(b=>b.onclick=()=>setTab(b.dataset.tab));
+setTab('overview');
 setInterval(()=>{if(T){mcLoad();aiLoad()}},3000);setInterval(()=>{if(T){mcLog();aiLog()}},2000);
 if(T){show(true);load();aiLoad()}else show(false);setInterval(load,3000);
 </script></body></html>
