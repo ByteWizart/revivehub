@@ -146,7 +146,7 @@ object Ai {
     fun downloadModel(id: String, url: String) {
         synchronized(this) { if (busy) return; busy = true }
         Thread {
-            var dest: File? = null
+            val dest: File
             try {
                 val m = catalog.firstOrNull { it.id == id }
                 val link: String
@@ -230,7 +230,7 @@ object Ai {
             "--host", "127.0.0.1", "--port", PORT.toString(), "-np", "1"))
         val pb = ProcessBuilder(cmd).directory(home).redirectErrorStream(true)
         val env = pb.environment()
-        env["LD_LIBRARY_PATH"] = home.path
+        env["LD_LIBRARY_PATH"] = listOf(ctx.applicationInfo.nativeLibraryDir, home.path).joinToString(":")
         env["HOME"] = tmp.path
         env["TMPDIR"] = tmp.path
         try {
@@ -286,10 +286,17 @@ object Ai {
         }
     }
 
+    fun savedModel(): String = prefs.getString("model", "") ?: ""
+
+    fun autoStart() {
+        val f = savedModel()
+        if (f.isNotEmpty() && LlamaRuntime.installed(ctx)) start(f, prefs.getInt("ctx", 2048))
+    }
+
     fun resumeAfterHeat() {
         if (!heatPaused) return
         heatPaused = false
-        val f = prefs.getString("model", "") ?: ""
+        val f = savedModel()
         val c = prefs.getInt("ctx", 2048)
         Thread {
             for (i in 0 until 30) { if (state == McState.STOPPED) break; Thread.sleep(1000) }

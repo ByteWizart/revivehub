@@ -24,17 +24,22 @@ class HubService : Service() {
 
     private val guard = object : Runnable {
         override fun run() {
-            val limit = HubConfig(this@HubService).tempLimitC
-            val temp = SystemStats.battery(this@HubService).tempC
-            val hot = temp >= limit
-            if (hot && !HubState.paused) {
+            val cfg = HubConfig(this@HubService)
+            val b = SystemStats.battery(this@HubService)
+            val hot = b.tempC >= cfg.tempLimitC
+            val lowBat = cfg.minBatteryPct > 0 && !b.charging && b.level in 0 until cfg.minBatteryPct
+            if ((hot || lowBat) && !HubState.paused) {
                 HubState.paused = true
-                notify("Pausado: aparelho quente")
+                notify(if (hot) "Pausado: aparelho quente" else "Pausado: bateria baixa")
                 Mc.pauseForHeat()
-            } else if (!hot && HubState.paused && temp <= limit - 3) {
+                Ai.pauseForHeat()
+            } else if (!hot && !lowBat && HubState.paused && b.tempC <= cfg.tempLimitC - 3 &&
+                (cfg.minBatteryPct == 0 || b.charging || b.level >= cfg.minBatteryPct + 5)
+            ) {
                 HubState.paused = false
                 notify("Hub ativo")
                 Mc.resumeAfterHeat()
+                Ai.resumeAfterHeat()
             }
             handler.postDelayed(this, 10000)
         }
@@ -46,18 +51,22 @@ class HubService : Service() {
         startForeground(1, notification("Hub ativo"))
         if (panel == null) {
             try {
-                val p = WebPanel(this, HubConfig(this))
+                val c = HubConfig(this)
+                val p = WebPanel(this, c)
                 p.start(NanoHTTPD.SOCKET_READ_TIMEOUT, false)
                 panel = p
                 HubState.error = null
-                val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-                wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "reviva:hub").also { it.acquire() }
-                val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
-                wifi = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "reviva:wifi").also { it.acquire() }
+                if (c.keepAwake) {
+                    val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+                    wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "reviva:hub").also { it.acquire() }
+                    val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+                    wifi = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "reviva:wifi").also { it.acquire() }
+                }
                 HubState.running = true
                 Mc.setup(applicationContext)
-                val c = HubConfig(this)
+                Ai.setup(applicationContext)
                 if (c.mcAutoStart && Mc.installedVersion() != null && Mc.eulaAccepted()) Mc.start()
+                if (c.aiAutoStart) Ai.autoStart()
                 handler.post(guard)
             } catch (e: Exception) {
                 HubState.error = "Não foi possível abrir a porta: " + (e.message ?: "erro")
@@ -70,6 +79,7 @@ class HubService : Service() {
     override fun onDestroy() {
         handler.removeCallbacks(guard)
         Mc.stop()
+        Ai.stop()
         panel?.stop()
         panel = null
         try { wake?.release() } catch (_: Exception) {}

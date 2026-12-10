@@ -9,7 +9,9 @@ class HubConfig(ctx: Context) {
     private val totalMb = SystemStats.totalRamMb(ctx)
     private val maxCores = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
 
-    val port: Int get() = p.getInt("port", 8080)
+    var port: Int
+        get() = p.getInt("port", 8080)
+        set(v) = p.edit().putInt("port", v.coerceIn(1024, 65535)).apply()
 
     var ramMb: Int
         get() { val v = p.getInt("ramMb", 0); return if (v <= 0) (totalMb / 2 / 256 * 256).coerceAtLeast(256) else v }
@@ -28,6 +30,14 @@ class HubConfig(ctx: Context) {
         get() = p.getInt("tempLimitC", 45)
         set(v) = p.edit().putInt("tempLimitC", v).apply()
 
+    var minBatteryPct: Int
+        get() = p.getInt("minBatteryPct", 0)
+        set(v) = p.edit().putInt("minBatteryPct", v.coerceIn(0, 50)).apply()
+
+    var keepAwake: Boolean
+        get() = p.getBoolean("keepAwake", true)
+        set(v) = p.edit().putBoolean("keepAwake", v).apply()
+
     var autoStartHub: Boolean
         get() = p.getBoolean("autoStartHub", false)
         set(v) = p.edit().putBoolean("autoStartHub", v).apply()
@@ -35,6 +45,10 @@ class HubConfig(ctx: Context) {
     var mcAutoStart: Boolean
         get() = p.getBoolean("mcAutoStart", false)
         set(v) = p.edit().putBoolean("mcAutoStart", v).apply()
+
+    var aiAutoStart: Boolean
+        get() = p.getBoolean("aiAutoStart", false)
+        set(v) = p.edit().putBoolean("aiAutoStart", v).apply()
 
     var filesEnabled: Boolean
         get() = p.getBoolean("filesEnabled", true)
@@ -44,11 +58,16 @@ class HubConfig(ctx: Context) {
         get() {
             var s = p.getString("pin", null)
             if (s == null) {
-                s = String.format("%06d", SecureRandom().nextInt(1000000))
-                p.edit().putString("pin", s).apply()
+                s = newPin()
             }
             return s
         }
+
+    fun newPin(): String {
+        val s = String.format("%06d", SecureRandom().nextInt(1000000))
+        p.edit().putString("pin", s).apply()
+        return s
+    }
 
     var aiApi: Boolean
         get() = p.getBoolean("aiApi", false)

@@ -24,8 +24,13 @@ button{font:inherit;cursor:pointer}
 #err{color:#B3261E;min-height:1.4em;margin:8px 0 0}
 :focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 select,input[type=text],input[type=number]{min-height:40px;font:inherit;border:1px solid var(--ink);border-radius:10px;padding:0 10px;background:#fff;color:var(--ink);max-width:100%}
-#mlog{background:var(--ink);color:#EDEAE3;border-radius:12px;padding:12px;height:260px;overflow:auto;font:13px/1.4 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;word-break:break-word;margin:8px 0}
+#mlog,#ailog{background:var(--ink);color:#EDEAE3;border-radius:12px;padding:12px;height:220px;overflow:auto;font:13px/1.4 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;word-break:break-word;margin:8px 0}
+#aimsgs{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;height:280px;overflow:auto;display:flex;flex-direction:column;gap:10px;margin:10px 0}
+.msg{padding:10px 12px;border-radius:12px;max-width:88%;white-space:pre-wrap;word-break:break-word;font-size:15px}
+.msg.u{align-self:flex-end;background:var(--ink);color:var(--bg)}
+.msg.a{align-self:flex-start;background:#EDEAE3;color:var(--ink)}
 form.seg input{flex:3;min-width:0}
+code{background:#E4E0D6;padding:2px 6px;border-radius:6px;font-size:13px;word-break:break-all}
 [hidden]{display:none!important}
 </style></head><body>
 <form id="login" class="card" hidden>
@@ -45,7 +50,9 @@ form.seg input{flex:3;min-width:0}
 <label for="r" id="rl"></label><input id="r" type="range">
 <label for="c" id="cl"></label><input id="c" type="range">
 <label for="t" id="tl"></label><input id="t" type="range" min="35" max="60">
+<label for="b" id="bl"></label><input id="b" type="range" min="0" max="50" step="5">
 <div class="seg" id="seg"><button data-m="eco">Econômico</button><button data-m="balanced">Equilibrado</button><button data-m="max">Máximo</button></div>
+<p><label class="k"><input type="checkbox" id="keep"> Manter CPU e Wi-Fi ativos em segundo plano</label></p>
 <p class="k">GPU: sem root o Android não permite limitar.</p></div>
 <div class="card"><h2>Servidores</h2><div id="mods"></div></div>
 </div>
@@ -72,6 +79,29 @@ form.seg input{flex:3;min-width:0}
 <p><label class="k"><input type="checkbox" id="maut1"> Ligar o hub quando o celular reiniciar</label></p>
 <p><label class="k"><input type="checkbox" id="maut2"> Iniciar o Minecraft junto com o hub</label></p>
 </div></div>
+<div class="card" id="ai"><div class="bar"><h2>IA local</h2><span class="chip" id="aist"></span></div>
+<p class="k" id="aimsg" role="status"></p>
+<div id="aiinst">
+<button class="btn" id="aiins">Instalar motor de IA (llama.cpp)</button>
+<p class="k" id="aisup">Roda modelos GGUF direto no celular (necessita aparelho 64 bits arm64).</p>
+</div>
+<div id="aictl" hidden>
+<h2 style="margin-top:8px">Baixar modelo (.gguf)</h2>
+<div class="seg" style="margin-bottom:8px"><select id="aicat" style="flex:2"></select><button id="aidl">Baixar</button></div>
+<input id="aiurl" type="text" placeholder="Ou cole um link https://...gguf personalizado" style="width:100%;margin-bottom:12px">
+<h2>Modelos no aparelho</h2>
+<div class="bar" style="margin-bottom:8px"><label class="k">Contexto: <select id="aictx"><option value="512">512</option><option value="1024">1024</option><option value="2048" selected>2048</option><option value="4096">4096</option><option value="8192">8192</option></select></label><button id="aistop" class="btn" style="width:auto;background:var(--ink);color:var(--bg)">Parar IA</button></div>
+<div id="aimodels"></div>
+<h2 style="margin-top:16px">Chat</h2>
+<div id="aimsgs"></div>
+<form id="aiform" class="seg"><input id="aiin" type="text" placeholder="Pergunte algo para a IA local..." aria-label="Mensagem"><button id="aisend">Enviar</button><button type="button" id="aiclr">Limpar</button></form>
+<h2 style="margin-top:18px">API na rede local (/v1)</h2>
+<p><label class="k"><input type="checkbox" id="aiapi"> Ativar API compatível com OpenAI na rede local</label></p>
+<p class="k" id="aiinfo"></p>
+<div class="seg" style="margin-bottom:10px"><button id="aikey">Gerar nova chave da API</button></div>
+<p><label class="k"><input type="checkbox" id="maut3"> Iniciar IA local junto com o hub</label></p>
+<pre id="ailog" aria-label="Console da IA"></pre>
+</div></div>
 </main>
 <script>
 const $=s=>document.querySelector(s);let T=sessionStorage.getItem('t'),busy=0;
@@ -82,23 +112,24 @@ if(r.status===401){T=null;sessionStorage.removeItem('t');show(false);throw new E
 $('#login').onsubmit=async e=>{e.preventDefault();
 const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin:$('#pin').value})});
 const j=await r.json();if(j.token){T=j.token;sessionStorage.setItem('t',T);$('#err').textContent='';$('#pin').value='';show(true);load()}else $('#err').textContent=j.erro||'Erro'};
-function labels(){$('#rl').textContent='Memória para servidores: '+gb(+$('#r').value);$('#cl').textContent='Núcleos: '+$('#c').value+' de '+$('#c').max;$('#tl').textContent='Pausar acima de '+$('#t').value+' °C'}
+function labels(){$('#rl').textContent='Memória para servidores: '+gb(+$('#r').value);$('#cl').textContent='Núcleos: '+$('#c').value+' de '+$('#c').max;$('#tl').textContent='Pausar acima de '+$('#t').value+' °C';const bv=+$('#b').value;$('#bl').textContent='Pausar se bateria abaixo de: '+(bv?bv+'%':'desativado')}
 function render(s){
 $('#dev').textContent=s.device+' · Android '+s.android+' · '+s.ip;
 $('#ram').textContent=gb(s.ramFreeMb)+' de '+gb(s.ramTotalMb);$('#cpu').textContent=s.cpuHub+'%';
 $('#bat').textContent=s.battery.level+'% · '+s.battery.tempC+' °C';
-$('#fon').checked=s.filesEnabled;$('#maut1').checked=s.config.autoStartHub;$('#maut2').checked=s.config.mcAutoStart;$('#froot').textContent='Pasta no celular: '+s.filesRoot;
+$('#fon').checked=s.filesEnabled;$('#keep').checked=s.config.keepAwake;$('#maut1').checked=s.config.autoStartHub;$('#maut2').checked=s.config.mcAutoStart;$('#maut3').checked=s.config.aiAutoStart;$('#aiapi').checked=s.config.aiApi;$('#froot').textContent='Pasta no celular: '+s.filesRoot;
 if(!window.fl&&s.filesEnabled){window.fl=1;lsf('')}
-if(!busy){const r=$('#r'),c=$('#c'),t=$('#t');r.min=256;r.step=256;r.max=s.ramTotalMb;r.value=s.config.ramMb;
-c.min=1;c.max=s.cores;c.value=s.config.cores;t.value=s.config.tempLimitC;labels()}
+if(!busy){const r=$('#r'),c=$('#c'),t=$('#t'),b=$('#b');r.min=256;r.step=256;r.max=s.ramTotalMb;r.value=s.config.ramMb;
+c.min=1;c.max=s.cores;c.value=s.config.cores;t.value=s.config.tempLimitC;b.value=s.config.minBatteryPct||0;labels()}
 document.querySelectorAll('#seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===s.config.mode));
 const m=$('#mods');m.textContent='';s.modules.forEach(x=>{const d=document.createElement('div');d.className='row';
 const a=document.createElement('span');a.textContent=x.name;const c=document.createElement('span');c.className='chip';
 c.textContent=x.available?'Disponível':'Etapa '+x.stage;d.append(a,c);m.append(d)})}
 function load(){if(T)call('/api/status').then(render).catch(()=>{})}
 function save(o){call('/api/config',o).then(render).finally(()=>busy=0)}
-[['#r','ramMb'],['#c','cores'],['#t','tempLimitC']].forEach(([id,k])=>{const e=$(id);
+[['#r','ramMb'],['#c','cores'],['#t','tempLimitC'],['#b','minBatteryPct']].forEach(([id,k])=>{const e=$(id);
 e.oninput=()=>{busy=1;labels()};e.onchange=()=>save({[k]:+e.value})});
+$('#keep').onchange=e=>save({keepAwake:e.target.checked});
 document.querySelectorAll('#seg button').forEach(b=>b.onclick=()=>save({mode:b.dataset.m}));
 let cur='';
 const sz=n=>n<1024?n+' B':n<1048576?(n/1024).toFixed(0)+' KB':n<1073741824?(n/1048576).toFixed(1)+' MB':(n/1073741824).toFixed(1)+' GB';
@@ -148,7 +179,47 @@ $('#mgo').onclick=()=>mp('/api/mc/start');$('#mhalt').onclick=()=>mp('/api/mc/st
 $('#mbk').onclick=()=>mp('/api/mc/backup');$('#mbb').onclick=()=>mp('/api/mc/bedrock');
 $('#mcmd').onsubmit=e=>{e.preventDefault();const i=$('#mc-in');if(i.value){mp('/api/mc/command',{cmd:i.value});i.value=''}};
 $('#mpsave').onclick=()=>{const o={};document.querySelectorAll('#mprops [data-k]').forEach(i=>o[i.dataset.k]=i.type==='checkbox'?String(i.checked):i.value);mp('/api/mc/props',o).then(()=>mcPr=0)};
-$('#maut1').onchange=e=>save({autoStartHub:e.target.checked});$('#maut2').onchange=e=>save({mcAutoStart:e.target.checked});
-setInterval(()=>{if(T)mcLoad()},3000);setInterval(()=>{if(T)mcLog()},2000);
-if(T){show(true);load()}else show(false);setInterval(load,3000);
+$('#maut1').onchange=e=>save({autoStartHub:e.target.checked});$('#maut2').onchange=e=>save({mcAutoStart:e.target.checked});$('#maut3').onchange=e=>save({aiAutoStart:e.target.checked});
+let aiAfter=0,aiSt='',aiCatDone=0,chatHist=[];
+const ap=(p,b)=>call(p,b||{}).then(aiLoad);
+async function aiModels(cur){const j=await call('/api/ai/models');if(!aiCatDone){aiCatDone=1;const sel=$('#aicat');sel.textContent='';j.catalog.forEach(m=>{const o=document.createElement('option');o.value=m.id;o.textContent=m.name+' (~'+m.mb+' MB)';sel.append(o)})}
+const box=$('#aimodels');box.textContent='';
+if(!j.installed.length){box.append(el('p','Nenhum modelo baixado ainda.','k'));return}
+j.installed.forEach(m=>{const r=el('div',null,'row');
+const n=el('span',m.file+' ('+m.mb+' MB)');const act=m.file===cur&&(aiSt==='RUNNING'||aiSt==='STARTING');
+const go=el('button',act?'Rodando':'Iniciar');go.disabled=act||aiSt==='STARTING'||aiSt==='RUNNING';
+go.onclick=()=>ap('/api/ai/start',{file:m.file,ctx:+$('#aictx').value});
+const dl=el('button','Excluir');dl.disabled=act;dl.onclick=()=>{if(confirm('Excluir '+m.file+'?'))ap('/api/ai/delete',{file:m.file})};
+r.append(n,go,dl);box.append(r)})}
+async function aiLoad(){let s;try{s=await call('/api/ai/status')}catch(e){return}
+aiSt=s.state;$('#aist').textContent=MS[s.state]+(s.model&&s.state==='RUNNING'?' · '+s.model:'');
+$('#aimsg').textContent=s.message||'';
+$('#aiinst').hidden=s.runtime;$('#aiins').disabled=!s.supported||s.busy||s.state==='INSTALLING';
+$('#aisup').textContent=s.supported?'Roda modelos GGUF direto no celular (necessita aparelho 64 bits arm64).':'Este aparelho não é 64 bits (arm64) e não suporta a IA local.';
+$('#aictl').hidden=!s.runtime;
+if(s.runtime){$('#aistop').disabled=!(s.state==='RUNNING'||s.state==='STARTING');$('#aiin').disabled=s.state!=='RUNNING';$('#aisend').disabled=s.state!=='RUNNING';
+if(s.api){const info=$('#aiinfo');info.textContent='';info.append('Endpoint: ',el('code',s.api.url),' · Chave: ',el('code',s.api.key))}
+aiModels(s.model).catch(()=>{})}}
+async function aiLog(){if(!aiSt||$('#aictl').hidden)return;let j;try{j=await call('/api/ai/log?after='+aiAfter)}catch(e){return}
+const p=$('#ailog');if(j.seq<aiAfter){aiAfter=0;p.textContent='';return}
+if(j.lines.length){const bottom=p.scrollTop+p.clientHeight>=p.scrollHeight-30;j.lines.forEach(x=>p.append(x.t+'\n'));aiAfter=j.seq;if(p.textContent.length>30000)p.textContent=p.textContent.slice(-20000);if(bottom)p.scrollTop=p.scrollHeight}}
+$('#aiins').onclick=()=>ap('/api/ai/install');
+$('#aidl').onclick=()=>{const u=$('#aiurl').value.trim();ap('/api/ai/download',u?{id:'',url:u}:{id:$('#aicat').value,url:''});$('#aiurl').value=''};
+$('#aistop').onclick=()=>ap('/api/ai/stop');
+$('#aiapi').onchange=e=>save({aiApi:e.target.checked});
+$('#aikey').onclick=()=>ap('/api/ai/key');
+$('#aiclr').onclick=()=>{chatHist=[];$('#aimsgs').textContent=''};
+$('#aiform').onsubmit=async e=>{e.preventDefault();const inp=$('#aiin');const txt=inp.value.trim();if(!txt||aiSt!=='RUNNING')return;
+inp.value='';chatHist.push({role:'user',content:txt});const box=$('#aimsgs');
+const um=el('div',txt,'msg u'),am=el('div','...','msg a');box.append(um,am);box.scrollTop=box.scrollHeight;
+let full='';try{const res=await fetch('/api/ai/chat',{method:'POST',headers:{Authorization:'Bearer '+T,'Content-Type':'application/json'},body:JSON.stringify({messages:chatHist,stream:true})});
+if(!res.ok){const er=await res.json().catch(()=>({}));am.textContent=er.erro||'Erro '+res.status;return}
+const rd=res.body.getReader(),dec=new TextDecoder();let buf='';
+while(true){const{value,done}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});
+const parts=buf.split('\n');buf=parts.pop();
+for(const ln of parts){const s=ln.trim();if(!s.startsWith('data:'))continue;const d=s.slice(5).trim();if(d==='[DONE]')continue;
+try{const j=JSON.parse(d);const tok=j.choices&&j.choices[0]&&j.choices[0].delta&&j.choices[0].delta.content;if(tok){full+=tok;am.textContent=full;box.scrollTop=box.scrollHeight}}catch(_){}}}
+if(full)chatHist.push({role:'assistant',content:full});else am.textContent='(sem resposta)'}catch(err){am.textContent='Erro ao conversar com a IA'}};
+setInterval(()=>{if(T){mcLoad();aiLoad()}},3000);setInterval(()=>{if(T){mcLog();aiLog()}},2000);
+if(T){show(true);load();aiLoad()}else show(false);setInterval(load,3000);
 </script></body></html>

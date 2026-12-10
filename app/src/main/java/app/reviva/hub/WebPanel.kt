@@ -29,6 +29,7 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
             val html = ctx.assets.open("panel/index.html").bufferedReader().use { it.readText() }
             return newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", html)
         }
+        if (uri == "/v1" || uri.startsWith("/v1/")) return proxyV1(s, uri)
         if (uri == "/api/login" && s.method == Method.POST) return login(s)
         if (!authorized(s)) return json(401, JSONObject().put("erro", "não autorizado"))
         return when {
@@ -36,6 +37,8 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
             uri == "/api/config" && s.method == Method.POST -> { saveConfig(body(s)); json(200, status()) }
             uri.startsWith("/api/files") -> files(s, uri)
             uri.startsWith("/api/mc") -> { val r = McApi.handle(s.method.name, uri, s.parameters) { body(s) }; json(r.first, r.second) }
+            uri == "/api/ai/chat" && s.method == Method.POST -> proxyAi(s, "/v1/chat/completions")
+            uri.startsWith("/api/ai") -> { val r = AiApi.handle(s.method.name, uri, s.parameters, cfg) { body(s) }; json(r.first, r.second) }
             else -> json(404, JSONObject().put("erro", "não encontrado"))
         }
     }
@@ -88,7 +91,17 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
             .put("filesEnabled", cfg.filesEnabled)
             .put("filesRoot", fs.root.path)
             .put("battery", JSONObject().put("level", b.level).put("tempC", b.tempC).put("charging", b.charging))
-            .put("config", JSONObject().put("ramMb", cfg.ramMb).put("cores", cfg.cores).put("mode", cfg.mode).put("tempLimitC", cfg.tempLimitC).put("autoStartHub", cfg.autoStartHub).put("mcAutoStart", cfg.mcAutoStart))
+            .put("config", JSONObject()
+                .put("ramMb", cfg.ramMb)
+                .put("cores", cfg.cores)
+                .put("mode", cfg.mode)
+                .put("tempLimitC", cfg.tempLimitC)
+                .put("minBatteryPct", cfg.minBatteryPct)
+                .put("keepAwake", cfg.keepAwake)
+                .put("autoStartHub", cfg.autoStartHub)
+                .put("mcAutoStart", cfg.mcAutoStart)
+                .put("aiAutoStart", cfg.aiAutoStart)
+                .put("aiApi", cfg.aiApi))
             .put("modules", mods)
     }
 
@@ -102,9 +115,13 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
             if (m == "eco" || m == "balanced" || m == "max") cfg.mode = m
         }
         if (o.has("tempLimitC")) cfg.tempLimitC = o.getInt("tempLimitC").coerceIn(35, 60)
+        if (o.has("minBatteryPct")) cfg.minBatteryPct = o.getInt("minBatteryPct").coerceIn(0, 50)
+        if (o.has("keepAwake")) cfg.keepAwake = o.getBoolean("keepAwake")
         if (o.has("filesEnabled")) cfg.filesEnabled = o.getBoolean("filesEnabled")
         if (o.has("autoStartHub")) cfg.autoStartHub = o.getBoolean("autoStartHub")
         if (o.has("mcAutoStart")) cfg.mcAutoStart = o.getBoolean("mcAutoStart")
+        if (o.has("aiAutoStart")) cfg.aiAutoStart = o.getBoolean("aiAutoStart")
+        if (o.has("aiApi")) cfg.aiApi = o.getBoolean("aiApi")
     }
 
     private fun err(m: String) = JSONObject().put("erro", m)
@@ -148,6 +165,39 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
         val r = newFixedLengthResponse(Response.Status.OK, mime, java.io.FileInputStream(f), f.length())
         val enc = java.net.URLEncoder.encode(f.name, "UTF-8").replace("+", "%20")
         r.addHeader("Content-Disposition", "attachment; filename*=UTF-8''" + enc)
+        return r
+    }
+
+    private fun proxyV1(s: IHTTPSession, uri: String): Response {
+        if (!cfg.aiApi) return json(403, JSONObject().put("error", JSONObject().put("message", "API local desativada nas configurações")))
+        val h = s.headers["authorization"] ?: ""
+        if (!h.startsWith("Bearer ") || !MessageDigest.isEqual(h.substring(7).toByteArray(), cfg.aiKey.toByteArray())) {
+            return json(401, JSONObject().put("error", JSONObject().put("message", "chave da API inválida")))
+        }
+        return proxyAi(s, uri)
+    }
+
+    private fun proxyAi(s: IHTTPSession, path: String): Response {
+        if (Ai.state != McState.RUNNING) return json(503, err("a IA local não está no ar"))
+        val q = s.queryParameterString?.let { "?$it" } ?: ""
+        val c = java.net.URL("http://127.0.0.1:" + Ai.PORT + path + q).openConnection() as java.net.HttpURLConnection
+        c.requestMethod = s.method.name
+        c.connectTimeout = 5000
+        c.readTimeout = 0
+        if (s.method == Method.POST || s.method == Method.PUT) {
+            val m = HashMap<String, String>()
+            s.parseBody(m)
+            val raw = (m["postData"] ?: "{}").toByteArray(Charsets.UTF_8)
+            c.doOutput = true
+            c.setRequestProperty("Content-Type", s.headers["content-type"] ?: "application/json")
+            c.outputStream.use { it.write(raw) }
+        }
+        val code = c.responseCode
+        val st = Response.Status.values().firstOrNull { it.requestStatus == code } ?: Response.Status.INTERNAL_ERROR
+        val mime = c.contentType ?: "application/json; charset=utf-8"
+        val ins = if (code < 400) c.inputStream else (c.errorStream ?: c.inputStream)
+        val r = newChunkedResponse(st, mime, ins)
+        r.addHeader("Cache-Control", "no-store")
         return r
     }
 
