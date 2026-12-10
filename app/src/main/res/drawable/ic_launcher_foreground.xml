@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/reviva_hub_logo_1796933896401"
+        android:drawable="@drawable/cellhost_logo_1796935311960"
         android:gravity="center" />
 </layer-list>

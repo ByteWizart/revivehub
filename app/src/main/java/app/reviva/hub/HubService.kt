@@ -101,7 +101,7 @@ class HubService : Service() {
         val flags = if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0
         val pi = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), flags)
         val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, "hub") else Notification.Builder(this)
-        return b.setContentTitle("Reviva")
+        return b.setContentTitle("CellHost")
             .setContentText(text)
             .setSmallIcon(android.R.drawable.stat_notify_sync)
             .setContentIntent(pi)

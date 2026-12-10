@@ -8,7 +8,7 @@ import java.net.URL
 import java.security.MessageDigest
 
 object Net {
-    const val UA = "RevivaHub/0.3.0 (https://github.com/ByteWizart/revivehub)"
+    const val UA = "CellHost/0.4.0 (https://github.com/ByteWizart/revivehub)"
 
     private fun open(url: String): HttpURLConnection {
         var u = url

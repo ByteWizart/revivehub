@@ -22,6 +22,7 @@ object Mc {
     @Volatile var state = McState.NOT_INSTALLED
     @Volatile var message = ""
     @Volatile var restartNeeded = false
+    @Volatile var startedAt = 0L
     @Volatile private var proc: Process? = null
     @Volatile private var wantRun = false
     @Volatile private var heatPaused = false
@@ -103,6 +104,7 @@ object Mc {
     // ---------- status ----------
     fun status(): JSONObject {
         val pl = synchronized(players) { ArrayList(players) }
+        val cfg = HubConfig(ctx)
         return JSONObject()
             .put("state", state.name)
             .put("message", message)
@@ -111,6 +113,9 @@ object Mc {
             .put("eula", eulaAccepted())
             .put("bedrock", bedrockInstalled())
             .put("restartNeeded", restartNeeded)
+            .put("startedAt", startedAt)
+            .put("ramMb", cfg.ramMb)
+            .put("cores", cfg.cores)
             .put("ip", SystemStats.localIp())
     }
 
@@ -205,15 +210,52 @@ object Mc {
         if (re.containsMatchIn(t)) {
             f.writeText(t.replace(re, "auth-type: floodgate"))
             restartNeeded = true
-            addLog("[Reviva] Geyser ajustado para Floodgate. Reinicie o servidor uma vez.")
+            addLog("[CellHost] Geyser ajustado para Floodgate. Reinicie o servidor uma vez.")
         }
+    }
+
+    // ---------- plugins ----------
+    private fun safeJarName(n: String): String? {
+        val s = File(n).name.trim()
+        return if (s.isEmpty() || s.contains('/') || s.contains('\\') || s.contains("..") || !s.endsWith(".jar", ignoreCase = true)) null else s
+    }
+
+    fun plugins(): JSONArray {
+        val arr = JSONArray()
+        val pl = File(dir, "plugins")
+        (pl.listFiles() ?: emptyArray<File>())
+            .filter { it.isFile && it.name.endsWith(".jar", ignoreCase = true) }
+            .sortedBy { it.name.lowercase() }
+            .forEach {
+                arr.put(JSONObject().put("name", it.name).put("size", it.length()).put("modified", it.lastModified()))
+            }
+        return arr
+    }
+
+    fun uploadPlugin(filename: String, tmp: String): Boolean {
+        val n = safeJarName(filename) ?: return false
+        val pl = File(dir, "plugins")
+        pl.mkdirs()
+        File(tmp).copyTo(File(pl, n), overwrite = true)
+        if (state == McState.RUNNING) restartNeeded = true
+        return true
+    }
+
+    fun deletePlugin(name: String): Boolean {
+        val n = safeJarName(name) ?: return false
+        val f = File(File(dir, "plugins"), n)
+        val ok = f.isFile && f.delete()
+        if (ok && state == McState.RUNNING) restartNeeded = true
+        return ok
     }
 
     // ---------- configurações (server.properties) ----------
     private val defaults = linkedMapOf(
-        "motd" to "Reviva Hub", "max-players" to "10", "view-distance" to "6",
+        "motd" to "CellHost Server", "max-players" to "10", "view-distance" to "6",
         "simulation-distance" to "4", "server-port" to "25565", "difficulty" to "easy",
-        "gamemode" to "survival", "online-mode" to "true", "white-list" to "false"
+        "gamemode" to "survival", "pvp" to "true", "hardcore" to "false",
+        "allow-flight" to "false", "spawn-protection" to "16",
+        "enable-command-block" to "false", "online-mode" to "true", "white-list" to "false"
     )
 
     private fun loadProps(): Properties {
@@ -225,7 +267,7 @@ object Mc {
 
     private fun saveProps(p: Properties) {
         dir.mkdirs()
-        FileOutputStream(File(dir, "server.properties")).use { p.store(it, "Reviva Hub") }
+        FileOutputStream(File(dir, "server.properties")).use { p.store(it, "CellHost") }
     }
 
     private fun writeDefaultProps() {
@@ -247,9 +289,10 @@ object Mc {
         "view-distance" -> (v.toIntOrNull() ?: -1) in 2..32
         "simulation-distance" -> (v.toIntOrNull() ?: -1) in 2..32
         "server-port" -> (v.toIntOrNull() ?: -1) in 1024..65535
+        "spawn-protection" -> (v.toIntOrNull() ?: -1) in 0..64
         "difficulty" -> v in listOf("peaceful", "easy", "normal", "hard")
         "gamemode" -> v in listOf("survival", "creative", "adventure", "spectator")
-        "online-mode", "white-list" -> v == "true" || v == "false"
+        "online-mode", "white-list", "pvp", "hardcore", "allow-flight", "enable-command-block" -> v == "true" || v == "false"
         else -> v.length <= 100
     }
 
@@ -297,10 +340,11 @@ object Mc {
                 wantRun = false
                 return
             }
-            addLog("[Reviva] O servidor caiu (código " + code + "). Reiniciando em 5 s...")
+            addLog("[CellHost] O servidor caiu (código " + code + "). Reiniciando em 5 s...")
             state = McState.STARTING
             try { Thread.sleep(5000) } catch (_: InterruptedException) {}
         }
+        startedAt = 0L
         if (state != McState.ERROR) state = McState.STOPPED
     }
 
@@ -345,7 +389,7 @@ object Mc {
             val p = pb.start()
             proc = p
             state = McState.STARTING
-            addLog("[Reviva] Iniciando o Paper " + ver + " com Java " + major + " (RAM " + cfg.ramMb + " MB, " + cores + " núcleo(s), modo " + cfg.mode + ")")
+            addLog("[CellHost] Iniciando o Paper " + ver + " com Java " + major + " (RAM " + cfg.ramMb + " MB, " + cores + " núcleo(s), modo " + cfg.mode + ")")
             p.inputStream.bufferedReader().use { r ->
                 while (true) {
                     val line = r.readLine() ?: break
@@ -355,9 +399,11 @@ object Mc {
             }
             val code = p.waitFor()
             proc = null
+            startedAt = 0L
             code
         } catch (e: Exception) {
             proc = null
+            startedAt = 0L
             fail("Não foi possível iniciar o Java: " + (e.message ?: e.javaClass.simpleName))
         }
     }
@@ -365,6 +411,7 @@ object Mc {
     private fun parse(l: String) {
         if (state == McState.STARTING && l.contains("Done (") && l.contains("For help")) {
             state = McState.RUNNING
+            startedAt = System.currentTimeMillis()
             patchGeyser()
         }
         joinRe.find(l)?.let { synchronized(players) { players.add(it.groupValues[1]) } }
@@ -400,7 +447,7 @@ object Mc {
                 if (!alive(p)) break
                 try { Thread.sleep(1000) } catch (_: InterruptedException) {}
             }
-            if (alive(p)) { addLog("[Reviva] Forçando o encerramento"); p.destroy() }
+            if (alive(p)) { addLog("[CellHost] Forçando o encerramento"); p.destroy() }
         }.start()
     }
 
@@ -418,7 +465,7 @@ object Mc {
     fun pauseForHeat() {
         if (state == McState.RUNNING) {
             heatPaused = true
-            addLog("[Reviva] Aparelho quente: o servidor será salvo e parado até esfriar.")
+            addLog("[CellHost] Aparelho quente: o servidor será salvo e parado até esfriar.")
             stop()
         }
     }
@@ -426,12 +473,41 @@ object Mc {
     fun resumeAfterHeat() {
         if (heatPaused) {
             heatPaused = false
-            addLog("[Reviva] Aparelho esfriou: iniciando o servidor de novo.")
+            addLog("[CellHost] Aparelho esfriou: iniciando o servidor de novo.")
             Thread { for (i in 0 until 90) { if (state == McState.STOPPED) break; Thread.sleep(1000) }; start() }.start()
         }
     }
 
     // ---------- backup ----------
+    private fun safeZipName(n: String): String? {
+        val s = File(n).name.trim()
+        return if (s.isEmpty() || s.contains('/') || s.contains('\\') || s.contains("..") || !s.endsWith(".zip", ignoreCase = true)) null else s
+    }
+
+    fun backups(): JSONArray {
+        val arr = JSONArray()
+        val out = File(FileStore(ctx).root, "backups")
+        (out.listFiles() ?: emptyArray<File>())
+            .filter { it.isFile && it.name.endsWith(".zip", ignoreCase = true) }
+            .sortedByDescending { it.lastModified() }
+            .forEach {
+                arr.put(JSONObject().put("name", it.name).put("size", it.length()).put("modified", it.lastModified()))
+            }
+        return arr
+    }
+
+    fun backupFile(name: String): File? {
+        val n = safeZipName(name) ?: return null
+        val f = File(File(FileStore(ctx).root, "backups"), n)
+        return if (f.isFile) f else null
+    }
+
+    fun deleteBackup(name: String): Boolean {
+        val n = safeZipName(name) ?: return false
+        val f = File(File(FileStore(ctx).root, "backups"), n)
+        return f.isFile && f.delete()
+    }
+
     fun backupAsync() {
         Thread {
             try {
@@ -459,7 +535,7 @@ object Mc {
                             }
                         }
                     }
-                    message = "Backup salvo em Arquivos/backups/" + f.name
+                    message = "Backup salvo em backups/" + f.name
                 } finally {
                     if (running) send("save-on")
                 }

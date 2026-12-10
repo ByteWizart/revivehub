@@ -12,7 +12,9 @@ class FileStore(private val ctx: Context) {
     private val base: String = root.canonicalPath
 
     private fun pickRoot(): File {
-        val shared = File(Environment.getExternalStorageDirectory(), "RevivaHub")
+        val ext = Environment.getExternalStorageDirectory()
+        val legacy = File(ext, "RevivaHub")
+        val shared = if (legacy.isDirectory && !File(ext, "CellHost").exists()) legacy else File(ext, "CellHost")
         if ((shared.isDirectory || shared.mkdirs()) && shared.canWrite()) return shared
         val app = ctx.getExternalFilesDir(null) ?: ctx.filesDir
         app.mkdirs()
@@ -41,7 +43,27 @@ class FileStore(private val ctx: Context) {
             arr.put(JSONObject().put("name", it.name).put("dir", it.isDirectory)
                 .put("size", if (it.isDirectory) 0L else it.length()).put("modified", it.lastModified()))
         }
-        return JSONObject().put("path", relOf(d)).put("items", arr)
+        return JSONObject()
+            .put("path", relOf(d))
+            .put("freeMb", root.usableSpace / 1048576L)
+            .put("totalMb", root.totalSpace / 1048576L)
+            .put("items", arr)
+    }
+
+    fun readTextPreview(rel: String, maxBytes: Int = 65536): String? {
+        val f = resolve(rel) ?: return null
+        if (!f.isFile) return null
+        val len = minOf(f.length(), maxBytes.toLong()).toInt()
+        val buf = ByteArray(len)
+        f.inputStream().use { ins ->
+            var off = 0
+            while (off < len) {
+                val n = ins.read(buf, off, len - off)
+                if (n <= 0) break
+                off += n
+            }
+            return String(buf, 0, off, Charsets.UTF_8)
+        }
     }
 
     fun mkdir(rel: String, name: String): Boolean {

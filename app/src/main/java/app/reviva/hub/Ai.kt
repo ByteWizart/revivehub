@@ -236,7 +236,7 @@ object Ai {
         try {
             val p = pb.start()
             proc = p
-            addLog("[Reviva] Iniciando a IA com " + file + " (contexto " + ctxSize + ", " + threads + " thread(s), modo " + cfg.mode + ")")
+            addLog("[CellHost] Iniciando a IA com " + file + " (contexto " + ctxSize + ", " + threads + " thread(s), modo " + cfg.mode + ")")
             Thread {
                 for (i in 0 until 900) {
                     if (!wantRun || proc !== p) break
@@ -281,7 +281,7 @@ object Ai {
     fun pauseForHeat() {
         if (state == McState.RUNNING || state == McState.STARTING) {
             heatPaused = true
-            addLog("[Reviva] Aparelho quente: a IA foi parada até esfriar.")
+            addLog("[CellHost] Aparelho quente: a IA foi parada até esfriar.")
             stop()
         }
     }

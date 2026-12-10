@@ -1,41 +1,83 @@
-# Reviva Hub — etapa 1 (o hub)
+# CellHost
 
-App Android (Kotlin) que transforma um celular antigo em servidor. Esta etapa traz só o hub:
-serviço em segundo plano, painel no app, painel web na rede local (com PIN), limites de RAM/núcleos,
-modo (econômico/equilibrado/máximo), monitor de bateria/temperatura e pausa automática por calor.
-Os servidores (arquivos, Minecraft, IA local) entram nas próximas etapas.
+Transforme qualquer celular Android antigo em uma **host real na sua rede local** — sem root, com interface escura nativa e painel web completo acessível pelo navegador de outro celular ou PC.
 
-Funciona a partir do Android 5.0, sem root.
+Funciona a partir do **Android 5.0 (Lollipop)** e gerencia servidores de **Arquivos**, **Minecraft (Java + Bedrock)** e **IA Local (GGUF / API OpenAI)** com proteção automática contra superaquecimento e bateria baixa.
 
-## Gerar o APK (GitHub Actions)
-1. Crie um repositório no GitHub e envie todos os arquivos desta pasta (inclusive `.github`).
-2. Abra a aba **Actions**, rode **Build APK** (ou faça um push) e aguarde uns 3 a 5 minutos.
-3. Baixe o artefato **reviva-hub-debug**, extraia o `.apk` e instale no celular
-   (permita "instalar apps de fontes desconhecidas").
+---
 
-## Gerar o APK (Android Studio)
-Abra esta pasta no Android Studio e use **Build > Build APK(s)**.
+## Principais recursos
 
-## Usar
-1. Abra o app e toque em **Iniciar hub**. Toque em **Permitir uso contínuo** para o Android não matar o serviço.
-2. No navegador de qualquer aparelho na mesma rede Wi-Fi, abra o endereço mostrado no app
-   (ex.: `http://192.168.0.23:8080`) e digite o PIN.
+### 1. Hub & Painel de Controle (App + Web)
+- **Painel web na rede local** em HTTP com autenticação por **PIN de 6 dígitos** (com bloqueio temporário após 5 tentativas incorretas).
+- **Controle de recursos**: ajuste de memória RAM máxima, quantidade de núcleos de CPU e perfis de energia (*Econômico*, *Equilibrado*, *Máximo*).
+- **Proteção térmica e de bateria**: pausa automaticamente os servidores quando o aparelho atinge o limite de temperatura (`35–60 °C`) ou cai abaixo da bateria mínima configurada (quando fora do carregador), retomando ao estabilizar.
+- **Inicialização e energia**: opção de iniciar o hub automaticamente ao ligar o aparelho (`BOOT_COMPLETED`), manter CPU/Wi-Fi acordados (`WakeLock`) e trocar a porta do painel (`1024–65535`).
 
-## Segurança
-O painel usa HTTP puro, só dentro da rede local, com PIN de 6 dígitos e bloqueio de 1 minuto após 5 erros.
-Não exponha a porta 8080 na internet.
+### 2. Servidor de Arquivos (NAS local)
+- Interface web amigável estilo nuvem com **barra de espaço livre**, **breadcrumbs clicáveis**, **busca** e **ordenação** por nome, tamanho ou data.
+- **Envio por arrastar e soltar (Drag & Drop)** com barra de progresso em tempo real.
+- **Pré-visualização no navegador** de imagens, vídeos, áudios e arquivos de texto/código/configuração, além de download, renomeação, exclusão e criação de pastas.
+- Isolamento estrito na pasta `CellHost` (ou `RevivaHub` legado) do armazenamento, bloqueando acessos fora dela.
 
-## Etapa 2: servidor de arquivos
-Ao abrir o painel web, a seção **Arquivos** lista, envia, baixa, renomeia e exclui arquivos da pasta `RevivaHub`
-do armazenamento do celular (ou da pasta do app, se a permissão de armazenamento for negada).
-Aceite a permissão de armazenamento no app e, depois, pare e inicie o hub. O servidor de arquivos pode ser ligado e desligado no painel.
+### 3. Minecraft Host (PaperMC + Bedrock)
+- Painel estilo host profissional com **status ao vivo**, **uptime**, alocação de RAM/núcleos e cópia rápida de **IP Java (`25565`)** e **Bedrock (`19132 UDP`)**.
+- **Instalação automática** do **PaperMC** e do runtime **Java** adequado para a versão escolhida (com verificação SHA-256).
+- **Suporte cross-play Bedrock** em 1 clique via **Geyser + Floodgate**.
+- **Console ao vivo** com destaque de erros/avisos, comandos rápidos (`list`, `tps`, `save-all`, clima/hora) e gerenciamento de jogadores online (**OP / Kick**).
+- **Gerenciador de Plugins**: envie arquivos `.jar` direto pelo navegador e remova plugins facilmente.
+- **Backups de mundo**: crie, baixe (`.zip`) e gerencie backups em `backups/`.
+- **Editor completo de `server.properties`**: MOTD, limite de jogadores, dificuldade, modo de jogo, PvP, hardcore, voo, blocos de comando, `online-mode` e whitelist.
 
-## Etapa 3: servidor de Minecraft
-No painel web, a seção **Minecraft** instala o Paper (Java Edition) e o Java para Android, inicia/para/reinicia o servidor,
-mostra o console, edita as configurações, faz backup do mundo (salvo em `RevivaHub/backups`) e pode liberar jogadores Bedrock com Geyser + Floodgate.
-Os limites de memória, núcleos e o modo do hub valem para o servidor. O hub pausa o Minecraft se o aparelho passar do limite de temperatura.
-- O Java vem de builds da comunidade (projeto openjdk-android-hostcraft), fixados por versão e conferidos por SHA-256.
-- O Java para Android precisa da `libc++_shared.so` do NDK. O workflow do GitHub copia ela sozinho.
-  No Android Studio, copie-a de `<SDK>/ndk/<versão>/toolchains/llvm/prebuilt/*/sysroot/usr/lib/<triple>/` para `app/src/main/jniLibs/<abi>/`.
-- Portas: Java 25565 (TCP), Bedrock 19132 (UDP), na rede local.
-- Você precisa aceitar o EULA da Mojang (aka.ms/MinecraftEULA) no painel antes de iniciar.
+### 4. IA Local (`llama.cpp`) + API OpenAI (`/v1`)
+- Roda modelos `.gguf` offline diretamente no aparelho (requer dispositivo **64 bits `arm64-v8a`**).
+- **Catálogo integrado** (Qwen3, Gemma 3) + download de qualquer modelo `.gguf` por URL HTTPS, com indicador de compatibilidade com a RAM disponível.
+- **Chat em streaming** no painel web com perfis de sistema, controle de criatividade (*temperature*), tamanho de contexto (`512–8192`), limite de tokens, botão de parar geração, contagem de `tokens/s` e exportação em `.md`.
+- **API compatível com OpenAI (`/v1`)** na rede local protegida por chave Bearer (`rv-...`), pronta para conectar clientes externos como Open WebUI, Continue ou scripts `curl`/Python.
+
+---
+
+## Como usar
+
+1. Instale e abra o **CellHost** no celular que servirá como host.
+2. Conceda a permissão de armazenamento e toque em **Permitir uso contínuo (bateria)** na aba **Painel** para evitar que o Android encerre o serviço em segundo plano.
+3. Toque em **Iniciar hub**.
+4. Em qualquer navegador na mesma rede Wi-Fi, acesse o endereço exibido no app (ex.: `http://192.168.0.23:8080`) e digite o **PIN**.
+
+---
+
+## Portas utilizadas (rede local)
+
+| Serviço | Porta | Protocolo | Observação |
+| :--- | :--- | :--- | :--- |
+| Painel Web & API `/v1` | `8080` (configurável) | TCP (HTTP) | Protegido por PIN (painel) e chave Bearer (`/v1`) |
+| Minecraft Java | `25565` (configurável) | TCP | Configurável em `server.properties` |
+| Minecraft Bedrock (Geyser) | `19132` | UDP | Ativado opcionalmente no painel Minecraft |
+
+> **Segurança:** o CellHost foi projetado para uso em **rede local (Wi-Fi)**. Não exponha a porta do painel web diretamente na internet sem um túnel seguro.
+
+---
+
+## Como gerar o APK
+
+### Pelo GitHub Actions
+1. Envie o repositório para o GitHub.
+2. Acesse a aba **Actions** e execute o workflow **Build APK** (ou faça um `push` em `main`/`master`).
+3. Baixe o artefato **`reviva-hub-debug`** gerado ao final do build.
+
+### Pelo Android Studio
+1. Abra a pasta do projeto no Android Studio.
+2. Execute **Build > Build APK(s)** ou `./gradlew assembleDebug`.
+3. O APK será gerado em `app/build/outputs/apk/debug/app-debug.apk`.
+
+---
+
+## Estrutura do projeto
+
+- `app/src/main/java/app/reviva/hub/MainActivity.kt` — Interface Android nativa em tema escuro com abas (*Painel*, *Recursos*, *Ajustes*).
+- `app/src/main/java/app/reviva/hub/HubService.kt` — Serviço em primeiro plano, `WakeLock`/`WifiLock` e monitoramento térmico/bateria.
+- `app/src/main/java/app/reviva/hub/WebPanel.kt` — Servidor HTTP embarcado (`NanoHTTPD`), autenticação, streaming e proxy `/v1`.
+- `app/src/main/assets/panel/index.html` — Painel web completo em modo escuro.
+- `app/src/main/java/app/reviva/hub/FileStore.kt` — Gerenciador de arquivos seguro com isolamento de diretório.
+- `app/src/main/java/app/reviva/hub/Mc.kt` / `McApi.kt` — Gerenciamento completo do servidor PaperMC, plugins, backups e console.
+- `app/src/main/java/app/reviva/hub/Ai.kt` / `AiApi.kt` — Motor `llama.cpp`, download de modelos `.gguf` e gerenciamento da IA local.

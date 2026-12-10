@@ -10,8 +10,8 @@ android {
         minSdk = 21
         // targetSdk 28 de propósito: permite executar binários dos servidores (etapas 2-4) no Android 10+
         targetSdk = 28
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.4.0"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

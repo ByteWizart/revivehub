@@ -36,6 +36,8 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
             uri == "/api/status" && s.method == Method.GET -> json(200, status())
             uri == "/api/config" && s.method == Method.POST -> { saveConfig(body(s)); json(200, status()) }
             uri.startsWith("/api/files") -> files(s, uri)
+            uri == "/api/mc/plugins/upload" && s.method == Method.POST -> uploadPlugin(s)
+            uri == "/api/mc/backups/download" && s.method == Method.GET -> downloadBackup(s.parameters["name"]?.firstOrNull() ?: "")
             uri.startsWith("/api/mc") -> { val r = McApi.handle(s.method.name, uri, s.parameters) { body(s) }; json(r.first, r.second) }
             uri == "/api/ai/chat" && s.method == Method.POST -> proxyAi(s, "/v1/chat/completions")
             uri.startsWith("/api/ai") -> { val r = AiApi.handle(s.method.name, uri, s.parameters, cfg) { body(s) }; json(r.first, r.second) }
@@ -68,7 +70,9 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
         var t: String? = null
         val h = s.headers["authorization"]
         if (h != null && h.startsWith("Bearer ")) t = h.substring(7)
-        else if (s.uri == "/api/files/download") t = s.parameters["t"]?.firstOrNull()
+        else if (s.uri == "/api/files/download" || s.uri == "/api/files/preview" || s.uri == "/api/mc/backups/download") {
+            t = s.parameters["t"]?.firstOrNull()
+        }
         val tok = t ?: return false
         return synchronized(tokens) { tokens.contains(tok) }
     }
@@ -132,7 +136,12 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
         return when {
             uri == "/api/files" && s.method == Method.GET ->
                 fs.list(q("path"))?.let { json(200, it) } ?: json(404, err("pasta inválida"))
-            uri == "/api/files/download" && s.method == Method.GET -> download(q("path"))
+            uri == "/api/files/download" && s.method == Method.GET -> download(q("path"), true)
+            uri == "/api/files/preview" && s.method == Method.GET -> download(q("path"), false)
+            uri == "/api/files/text" && s.method == Method.GET -> {
+                val txt = fs.readTextPreview(q("path")) ?: return json(404, err("arquivo não encontrado"))
+                json(200, JSONObject().put("text", txt))
+            }
             uri == "/api/files/upload" && s.method == Method.POST -> upload(s)
             s.method == Method.POST -> {
                 val b = body(s)
@@ -157,14 +166,33 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
         return if (ok) json(200, JSONObject().put("ok", true)) else json(400, err("falha ao salvar"))
     }
 
-    private fun download(rel: String): Response {
+    private fun uploadPlugin(s: IHTTPSession): Response {
+        val m = HashMap<String, String>()
+        s.parseBody(m)
+        val tmp = m["file"] ?: return json(400, err("sem arquivo .jar"))
+        val name = s.parameters["file"]?.firstOrNull() ?: ""
+        val ok = Mc.uploadPlugin(name, tmp)
+        return if (ok) json(200, JSONObject().put("ok", true)) else json(400, err("envie um arquivo .jar válido"))
+    }
+
+    private fun downloadBackup(name: String): Response {
+        val f = Mc.backupFile(name) ?: return json(404, err("backup não encontrado"))
+        val r = newFixedLengthResponse(Response.Status.OK, "application/zip", java.io.FileInputStream(f), f.length())
+        val enc = java.net.URLEncoder.encode(f.name, "UTF-8").replace("+", "%20")
+        r.addHeader("Content-Disposition", "attachment; filename*=UTF-8''" + enc)
+        return r
+    }
+
+    private fun download(rel: String, attach: Boolean): Response {
         val f = fs.resolve(rel)
         if (f == null || !f.isFile) return json(404, err("arquivo não encontrado"))
         val mime = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(f.extension.lowercase())
             ?: "application/octet-stream"
         val r = newFixedLengthResponse(Response.Status.OK, mime, java.io.FileInputStream(f), f.length())
-        val enc = java.net.URLEncoder.encode(f.name, "UTF-8").replace("+", "%20")
-        r.addHeader("Content-Disposition", "attachment; filename*=UTF-8''" + enc)
+        if (attach) {
+            val enc = java.net.URLEncoder.encode(f.name, "UTF-8").replace("+", "%20")
+            r.addHeader("Content-Disposition", "attachment; filename*=UTF-8''" + enc)
+        }
         return r
     }
 

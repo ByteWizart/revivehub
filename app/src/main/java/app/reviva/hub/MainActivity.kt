@@ -5,6 +5,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Outline
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -33,16 +34,19 @@ import android.widget.Toast
 import java.util.Locale
 
 class MainActivity : Activity() {
-    private val ink = 0xFF15171A.toInt()
-    private val bone = 0xFFEDEAE3.toInt()
-    private val card = 0xFFF7F5F0.toInt()
-    private val line = 0xFFD5D0C4.toInt()
-    private val muted = 0xFF565B62.toInt()
+    private val bg = 0xFF0D0F12.toInt()
+    private val card = 0xFF161A20.toInt()
+    private val hero = 0xFF1B2028.toInt()
+    private val heroBorder = 0xFF2E3542.toInt()
+    private val line = 0xFF272D37.toInt()
+    private val ink = 0xFFF2F4F8.toInt()
+    private val darkInk = 0xFF0D0F12.toInt()
+    private val muted = 0xFF9BA3B0.toInt()
     private val orange = 0xFFFF5A1F.toInt()
-    private val chipBg = 0xFFE4E0D6.toInt()
-    private val okGreen = 0xFF1B6B3A.toInt()
-    private val okBg = 0xFFDDF3E4.toInt()
-    private val warnBg = 0xFFFFE6DC.toInt()
+    private val chipBg = 0xFF222730.toInt()
+    private val okGreen = 0xFF4ADE80.toInt()
+    private val okBg = 0xFF132A1E.toInt()
+    private val warnBg = 0xFF2D1B14.toInt()
     private val h = Handler(Looper.getMainLooper())
 
     private lateinit var cfg: HubConfig
@@ -95,11 +99,11 @@ class MainActivity : Activity() {
         typeface = Typeface.create(if (mono) Typeface.MONOSPACE else Typeface.DEFAULT, if (bold) Typeface.BOLD else Typeface.NORMAL)
     }
 
-    private fun box(bg: Int, stroke: Int? = line) = LinearLayout(this).apply {
+    private fun box(bgColor: Int, stroke: Int? = line) = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(18), dp(16), dp(18), dp(16))
         background = GradientDrawable().apply {
-            setColor(bg)
+            setColor(bgColor)
             cornerRadius = dp(18).toFloat()
             if (stroke != null) setStroke(dp(1), stroke)
         }
@@ -107,12 +111,16 @@ class MainActivity : Activity() {
 
     private fun lp(top: Int = 0) = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(top) }
 
-    private fun btn(t: String, bg: Int, fg: Int) = Button(this).apply {
+    private fun btn(t: String, bgColor: Int, fg: Int, stroke: Int? = null) = Button(this).apply {
         text = t
         setAllCaps(false)
         setTextColor(fg)
         typeface = Typeface.DEFAULT_BOLD
-        background = GradientDrawable().apply { setColor(bg); cornerRadius = dp(12).toFloat() }
+        background = GradientDrawable().apply {
+            setColor(bgColor)
+            cornerRadius = dp(12).toFloat()
+            if (stroke != null) setStroke(dp(1), stroke)
+        }
         stateListAnimator = null
         minHeight = dp(48)
     }
@@ -158,8 +166,24 @@ class MainActivity : Activity() {
             isChecked = initial
             minHeight = dp(48)
             setPadding(0, dp(4), 0, dp(4))
+            if (Build.VERSION.SDK_INT >= 23) {
+                thumbTintList = ColorStateList(
+                    arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                    intArrayOf(orange, 0xFF9BA3B0.toInt())
+                )
+                trackTintList = ColorStateList(
+                    arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                    intArrayOf(0x66FF5A1F, 0xFF2B323D.toInt())
+                )
+            }
             setOnCheckedChangeListener { _, isChecked -> onChange(isChecked) }
         }
+    }
+
+    private fun styleSeek(bar: SeekBar) = bar.apply {
+        progressTintList = ColorStateList.valueOf(orange)
+        thumbTintList = ColorStateList.valueOf(orange)
+        progressBackgroundTintList = ColorStateList.valueOf(heroBorder)
     }
 
     private fun seek(bar: SeekBar, change: (Int) -> Unit, done: (Int) -> Unit) {
@@ -175,7 +199,7 @@ class MainActivity : Activity() {
         tabPages.forEachIndexed { i, page -> page.visibility = if (i == idx) View.VISIBLE else View.GONE }
         tabBtns.forEachIndexed { i, b ->
             val on = i == idx
-            b.setTextColor(if (on) bone else ink)
+            b.setTextColor(if (on) darkInk else muted)
             b.background = GradientDrawable().apply {
                 setColor(if (on) ink else card)
                 if (!on) setStroke(dp(1), line)
@@ -187,6 +211,8 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.statusBarColor = bg
+        window.navigationBarColor = bg
         cfg = HubConfig(this)
         if (Build.VERSION.SDK_INT >= 23) requestPermissions(arrayOf("android.permission.WRITE_EXTERNAL_STORAGE"), 1)
         val total = SystemStats.totalRamMb(this)
@@ -194,20 +220,20 @@ class MainActivity : Activity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(bone)
+            setBackgroundColor(bg)
         }
 
-        // Fixed Top Header with custom Reviva logo
+        // Fixed Dark Header with minimalist CellHost phone logo
         val topBar = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(16), dp(18), dp(12))
-            setBackgroundColor(bone)
+            setBackgroundColor(bg)
         }
         val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         val logo = ImageView(this).apply {
-            setImageResource(R.drawable.reviva_hub_logo_1796933896401)
+            setImageResource(R.drawable.cellhost_logo_1796935311960)
             scaleType = ImageView.ScaleType.CENTER_CROP
-            contentDescription = "Logo Reviva"
+            contentDescription = "Logo CellHost"
             clipToOutline = true
             outlineProvider = object : ViewOutlineProvider() {
                 override fun getOutline(v: View, o: Outline) {
@@ -217,8 +243,8 @@ class MainActivity : Activity() {
         }
         head.addView(logo, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(12) })
         val titleBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        titleBox.addView(tv("Reviva", 22f, ink, true))
-        titleBox.addView(tv("Hub de servidores local", 12f, muted))
+        titleBox.addView(tv("CellHost", 22f, ink, true))
+        titleBox.addView(tv("Servidor local no celular", 12f, muted))
         head.addView(titleBox, LinearLayout.LayoutParams(0, -2, 1f))
         pill = tv("Parado", 13f, muted, true).apply {
             setPadding(dp(12), dp(6), dp(12), dp(6))
@@ -262,19 +288,18 @@ class MainActivity : Activity() {
 
         // ---------- TAB 1: PAINEL ----------
         val tabPanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val plate = box(ink, null)
-        val soft = 0xFFB9BDC4.toInt()
-        plate.addView(tv("Painel na rede local", 13f, soft))
-        urlTv = tv("", 18f, bone, true, true)
+        val plate = box(hero, heroBorder)
+        plate.addView(tv("Painel na rede local", 13f, muted))
+        urlTv = tv("", 18f, ink, true, true)
         plate.addView(urlTv, lp(6))
         val pinRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        pinRow.addView(tv("PIN  ", 13f, soft))
+        pinRow.addView(tv("PIN  ", 13f, muted))
         pinTv = tv(cfg.pin, 28f, orange, true, true)
         pinRow.addView(pinTv, LinearLayout.LayoutParams(0, -2, 1f))
-        pinRow.addView(outlineBtn("Copiar", bone, soft).apply {
+        pinRow.addView(outlineBtn("Copiar", ink, heroBorder).apply {
             setOnClickListener { copyText("PIN", cfg.pin) }
         }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })
-        pinRow.addView(outlineBtn("Novo PIN", bone, soft).apply {
+        pinRow.addView(outlineBtn("Novo PIN", ink, heroBorder).apply {
             setOnClickListener {
                 val np = cfg.newPin()
                 pinTv.text = np
@@ -284,18 +309,18 @@ class MainActivity : Activity() {
         })
         plate.addView(pinRow, lp(10))
 
-        toggle = btn("Iniciar hub", orange, ink)
+        toggle = btn("Iniciar hub", orange, darkInk)
         toggle.setOnClickListener { toggleHub() }
         plate.addView(toggle, lp(14))
 
         val quickRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        quickRow.addView(outlineBtn("Abrir no navegador", bone, soft).apply {
+        quickRow.addView(outlineBtn("Abrir no navegador", ink, heroBorder).apply {
             setOnClickListener {
                 if (!HubState.running) toast("Inicie o hub primeiro")
                 else startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("http://127.0.0.1:" + cfg.port)))
             }
         }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
-        quickRow.addView(outlineBtn("Copiar link", bone, soft).apply {
+        quickRow.addView(outlineBtn("Copiar link", ink, heroBorder).apply {
             setOnClickListener { copyText("Link", "http://" + SystemStats.localIp() + ":" + cfg.port) }
         })
         plate.addView(quickRow, lp(10))
@@ -326,7 +351,7 @@ class MainActivity : Activity() {
         mods.addView(pathTv, lp(10))
         tabPanel.addView(mods, lp(16))
 
-        optBtn = btn("Permitir uso contínuo (bateria)", ink, bone)
+        optBtn = btn("Permitir uso contínuo (bateria)", card, ink, line)
         optBtn.setOnClickListener {
             if (Build.VERSION.SDK_INT >= 23) {
                 val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
@@ -345,10 +370,10 @@ class MainActivity : Activity() {
         perf.addView(tv("Desempenho dos servidores", 17f, ink, true))
         val ramTv = tv("", 15f, ink)
         perf.addView(ramTv, lp(12))
-        val ramBar = SeekBar(this).apply {
+        val ramBar = styleSeek(SeekBar(this).apply {
             max = (total / 256 - 1).coerceAtLeast(1)
             progress = (cfg.ramMb / 256 - 1).coerceIn(0, max)
-        }
+        })
         fun ramLabel(p: Int) { ramTv.text = "Memória para servidores: " + gb((p + 1) * 256) + " de " + gb(total) }
         ramLabel(ramBar.progress)
         seek(ramBar, { ramLabel(it) }, { cfg.ramMb = (it + 1) * 256 })
@@ -356,10 +381,10 @@ class MainActivity : Activity() {
 
         val coresTv = tv("", 15f, ink)
         perf.addView(coresTv, lp(14))
-        val coresBar = SeekBar(this).apply {
+        val coresBar = styleSeek(SeekBar(this).apply {
             max = cores - 1
             progress = (cfg.cores - 1).coerceIn(0, max)
-        }
+        })
         fun coresLabel(p: Int) { coresTv.text = "Núcleos: " + (p + 1) + " de " + cores }
         coresLabel(coresBar.progress)
         seek(coresBar, { coresLabel(it) }, { cfg.cores = it + 1 })
@@ -370,7 +395,17 @@ class MainActivity : Activity() {
         val modes = listOf("eco" to "Econômico", "balanced" to "Equilibrado", "max" to "Máximo")
         var current = 0
         modes.forEachIndexed { i, (k, n) ->
-            val rb = RadioButton(this).apply { text = n; tag = k; id = View.generateViewId(); minHeight = dp(48) }
+            val rb = RadioButton(this).apply {
+                text = n
+                tag = k
+                id = View.generateViewId()
+                minHeight = dp(48)
+                setTextColor(ink)
+                buttonTintList = ColorStateList(
+                    arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                    intArrayOf(orange, muted)
+                )
+            }
             rg.addView(rb)
             if (k == cfg.mode) current = i
         }
@@ -383,10 +418,10 @@ class MainActivity : Activity() {
         guardCard.addView(tv("Proteção automática", 17f, ink, true))
         tempTv = tv("", 15f, ink)
         guardCard.addView(tempTv, lp(12))
-        tempBar = SeekBar(this).apply {
+        tempBar = styleSeek(SeekBar(this).apply {
             max = 25
             progress = (cfg.tempLimitC - 35).coerceIn(0, 25)
-        }
+        })
         fun tempLabel(p: Int) { tempTv.text = "Pausar acima de " + (p + 35) + " °C" }
         tempLabel(tempBar.progress)
         seek(tempBar, { tempLabel(it) }, { cfg.tempLimitC = it + 35 })
@@ -394,10 +429,10 @@ class MainActivity : Activity() {
 
         batTv = tv("", 15f, ink)
         guardCard.addView(batTv, lp(14))
-        batBar = SeekBar(this).apply {
+        batBar = styleSeek(SeekBar(this).apply {
             max = 10
             progress = (cfg.minBatteryPct / 5).coerceIn(0, 10)
-        }
+        })
         fun batLabel(p: Int) {
             val pct = p * 5
             batTv.text = if (pct == 0) "Pausar por bateria baixa: desativado" else "Pausar se bateria abaixo de $pct% (sem carregador)"
@@ -419,16 +454,17 @@ class MainActivity : Activity() {
             inputType = InputType.TYPE_CLASS_NUMBER
             setText(cfg.port.toString())
             setTextColor(ink)
+            setHintTextColor(muted)
             textSize = 15f
             minHeight = dp(48)
             setPadding(dp(12), dp(8), dp(12), dp(8))
             background = GradientDrawable().apply {
-                setColor(0xFFFFFFFF.toInt())
-                setStroke(dp(1), ink)
+                setColor(bg)
+                setStroke(dp(1), heroBorder)
                 cornerRadius = dp(10).toFloat()
             }
         }
-        val savePortBtn = outlineBtn("Aplicar", ink, ink).apply {
+        val savePortBtn = outlineBtn("Aplicar", ink, heroBorder).apply {
             setOnClickListener {
                 val p = portEt.text.toString().trim().toIntOrNull()
                 if (p == null || p !in 1024..65535) {
@@ -444,13 +480,13 @@ class MainActivity : Activity() {
         netCard.addView(portRow, lp(6))
         netCard.addView(divider())
         netCard.addView(tv("PIN de acesso ao painel", 14f, muted), lp(4))
-        pinSettingsTv = tv(cfg.pin, 20f, ink, true, true)
+        pinSettingsTv = tv(cfg.pin, 20f, orange, true, true)
         netCard.addView(pinSettingsTv, lp(4))
         val pinSetRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        pinSetRow.addView(outlineBtn("Copiar PIN", ink, ink).apply {
+        pinSetRow.addView(outlineBtn("Copiar PIN", ink, heroBorder).apply {
             setOnClickListener { copyText("PIN", cfg.pin) }
         }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
-        pinSetRow.addView(outlineBtn("Gerar novo PIN", ink, ink).apply {
+        pinSetRow.addView(outlineBtn("Gerar novo PIN", ink, heroBorder).apply {
             setOnClickListener {
                 val np = cfg.newPin()
                 pinTv.text = np
@@ -489,10 +525,10 @@ class MainActivity : Activity() {
         aiKeyTv = tv(cfg.aiKey, 13f, ink, false, true)
         modCard.addView(aiKeyTv, lp(4))
         val keyRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        keyRow.addView(outlineBtn("Copiar chave", ink, ink).apply {
+        keyRow.addView(outlineBtn("Copiar chave", ink, heroBorder).apply {
             setOnClickListener { copyText("Chave da API", cfg.aiKey) }
         }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
-        keyRow.addView(outlineBtn("Nova chave", ink, ink).apply {
+        keyRow.addView(outlineBtn("Nova chave", ink, heroBorder).apply {
             setOnClickListener {
                 aiKeyTv.text = cfg.newAiKey()
                 toast("Nova chave da API gerada")
