@@ -48,7 +48,8 @@ Funciona a partir do **Android 5.0 (Lollipop)** e gerencia servidores de **Arqui
 | :--- | :--- | :--- | :--- |
 | Painel Web & API `/v1` | `8080` (configurável) | TCP (HTTP) | Protegido por PIN (painel) e chave Bearer (`/v1`) |
 | Minecraft Java | `25565` (configurável) | TCP | Configurável em `server.properties` |
-| Minecraft Bedrock | `19132` (configurável) | UDP | Servidor próprio, instalado na aba Bedrock |
+| Minecraft Bedrock | `19132` (configurável) | TCP e UDP | NetherNet e RakNet |
+| Minecraft Bedrock (dados do NetherNet) | `20132` | UDP | Necessária para o jogo atual |
 
 > **Segurança:** o CellHost foi projetado para uso em **rede local (Wi-Fi)**. Não exponha a porta do painel web diretamente na internet sem um túnel seguro.
 

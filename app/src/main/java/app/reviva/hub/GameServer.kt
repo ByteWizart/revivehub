@@ -431,10 +431,8 @@ class GameServer(val edition: Edition) {
         // Menos memória por thread e inicialização mais rápida a partir da segunda vez.
         cmd.add("-Xss512k")
         cmd.add("-XX:+UseStringDeduplication")
-        if (major >= 21) {
-            cmd.add("-XX:+AutoCreateSharedArchive")
-            cmd.add("-XX:SharedArchiveFile=" + File(dir, "jvm-$major.jsa").path)
-        }
+        // O NetherNet carrega a libdatachannel-java.so que vem no APK.
+        if (isBedrock) cmd.add("-Djava.library.path=" + ctx.applicationInfo.nativeLibraryDir)
         cmd.add("-XX:ActiveProcessorCount=" + cores)
         cmd.add("-Djava.io.tmpdir=" + tmp.path)
         cmd.add("-Dfile.encoding=UTF-8")
