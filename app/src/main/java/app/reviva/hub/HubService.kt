@@ -32,6 +32,7 @@ class HubService : Service() {
                 HubState.paused = true
                 notify(if (hot) "Pausado: aparelho quente" else "Pausado: bateria baixa")
                 Mc.pauseForHeat()
+                Bedrock.pauseForHeat()
                 Ai.pauseForHeat()
             } else if (!hot && !lowBat && HubState.paused && b.tempC <= cfg.tempLimitC - 3 &&
                 (cfg.minBatteryPct == 0 || b.charging || b.level >= cfg.minBatteryPct + 5)
@@ -39,6 +40,7 @@ class HubService : Service() {
                 HubState.paused = false
                 notify("Hub ativo")
                 Mc.resumeAfterHeat()
+                Bedrock.resumeAfterHeat()
                 Ai.resumeAfterHeat()
             }
             handler.postDelayed(this, 10000)
@@ -64,8 +66,10 @@ class HubService : Service() {
                 }
                 HubState.running = true
                 Mc.setup(applicationContext)
+                Bedrock.setup(applicationContext)
                 Ai.setup(applicationContext)
                 if (c.mcAutoStart && Mc.installedVersion() != null && Mc.eulaAccepted()) Mc.start()
+                if (c.bedrockAutoStart && Bedrock.installedVersion() != null) Bedrock.start()
                 if (c.aiAutoStart) Ai.autoStart()
                 RemoteAccess.sync(applicationContext)
                 handler.post(guard)
@@ -81,6 +85,7 @@ class HubService : Service() {
         handler.removeCallbacks(guard)
         RemoteAccess.stop()
         Mc.stop()
+        Bedrock.stop()
         Ai.stop()
         panel?.stop()
         panel = null

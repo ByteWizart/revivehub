@@ -283,13 +283,14 @@ object RemoteAccess {
                         addUpnpMapping(ctrl, svc, mcPort, "TCP", localIp, "CellHost MC Java")
                         synchronized(mappedPorts) { mappedPorts.add(mcPort to "TCP") }
                     }
-                    if (Mc.bedrockInstalled()) {
-                        runCatching {
-                            addUpnpMapping(ctrl, svc, 19132, "UDP", localIp, "CellHost MC Bedrock")
-                            synchronized(mappedPorts) { mappedPorts.add(19132 to "UDP") }
-                        }
-                    }
                     publicMcAddr = null
+                }
+                if (Bedrock.installedVersion() != null) {
+                    val bedrockPort = Bedrock.port()
+                    runCatching {
+                        addUpnpMapping(ctrl, svc, bedrockPort, "UDP", localIp, "CellHost MC Bedrock")
+                        synchronized(mappedPorts) { mappedPorts.add(bedrockPort to "UDP") }
+                    }
                 }
 
                 val routerWanIp = getUpnpExternalIp(ctrl, svc)

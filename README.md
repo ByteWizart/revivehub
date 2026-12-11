@@ -1,6 +1,6 @@
 # CellHost
 
-Transforme qualquer celular Android antigo em uma **host real na sua rede local** — sem root, com interface escura nativa e painel web completo acessível pelo navegador de outro celular ou PC.
+Transforme qualquer celular Android antigo em uma **host real na sua rede local** — sem root, com um aplicativo simples e um painel web completo acessível pelo navegador de outro celular ou PC.
 
 Funciona a partir do **Android 5.0 (Lollipop)** e gerencia servidores de **Arquivos**, **Minecraft (Java + Bedrock)** e **IA Local (GGUF / API OpenAI)** com proteção automática contra superaquecimento e bateria baixa.
 
@@ -15,26 +15,20 @@ Funciona a partir do **Android 5.0 (Lollipop)** e gerencia servidores de **Arqui
 - **Proteção térmica e de bateria**: pausa automaticamente os servidores quando o aparelho atinge o limite de temperatura (`35–60 °C`) ou cai abaixo da bateria mínima configurada (quando fora do carregador), retomando ao estabilizar.
 - **Inicialização e energia**: opção de iniciar o hub automaticamente ao ligar o aparelho (`BOOT_COMPLETED`), manter CPU/Wi-Fi acordados (`WakeLock`) e trocar a porta do painel (`1024–65535`).
 
-### 2. Servidor de Arquivos (NAS local)
-- Interface web amigável estilo nuvem com **barra de espaço livre**, **breadcrumbs clicáveis**, **busca** e **ordenação** por nome, tamanho ou data.
-- **Envio por arrastar e soltar (Drag & Drop)** com barra de progresso em tempo real.
-- **Pré-visualização no navegador** de imagens, vídeos, áudios e arquivos de texto/código/configuração, além de download, renomeação, exclusão e criação de pastas.
-- Isolamento estrito na pasta `CellHost` (ou `RevivaHub` legado) do armazenamento, bloqueando acessos fora dela.
+### 2. Gerenciador de Arquivos (NAS local)
+- Visual de gerenciador de arquivos: árvore de pastas, barra de endereço, voltar/avançar, lista ou ícones com miniaturas.
+- Seleção múltipla, menu de contexto, recortar, copiar, colar, arrastar para mover e atalhos de teclado.
+- Envio direto para o disco, download de pastas em `.zip` e pré-visualização de imagens, vídeos, áudios e textos.
+- Acesso restrito à pasta `CellHost` (ou `RevivaHub`, se já existir).
 
-### 3. Minecraft Host (PaperMC + Bedrock)
-- Painel estilo host profissional com **status ao vivo**, **uptime**, alocação de RAM/núcleos e cópia rápida de **IP Java (`25565`)** e **Bedrock (`19132 UDP`)**.
-- **Instalação automática** do **PaperMC** e do runtime **Java** adequado para a versão escolhida (com verificação SHA-256).
-- **Suporte cross-play Bedrock** em 1 clique via **Geyser + Floodgate**.
-- **Console ao vivo** com destaque de erros/avisos, comandos rápidos (`list`, `tps`, `save-all`, clima/hora) e gerenciamento de jogadores online (**OP / Kick**).
-- **Gerenciador de Plugins**: envie arquivos `.jar` direto pelo navegador e remova plugins facilmente.
-- **Backups de mundo**: crie, baixe (`.zip`) e gerencie backups em `backups/`.
-- **Editor completo de `server.properties`**: MOTD, limite de jogadores, dificuldade, modo de jogo, PvP, hardcore, voo, blocos de comando, `online-mode` e whitelist.
+### 3. Minecraft Java e Bedrock
+- **Java:** PaperMC com instalação automática do Java.
+- **Bedrock:** servidor próprio, que fala o protocolo Bedrock (Nukkit PM1E, porta `19132 UDP`), sem servidor Java nem Geyser. Não é o servidor oficial da Mojang, que não tem versão para processadores ARM.
+- Cada edição tem console, jogadores, plugins, backups e configurações.
 
 ### 4. IA Local (`llama.cpp`) + API OpenAI (`/v1`)
-- Roda modelos `.gguf` offline diretamente no aparelho (requer dispositivo **64 bits `arm64-v8a`**).
-- **Catálogo integrado** (Qwen3, Gemma 3) + download de qualquer modelo `.gguf` por URL HTTPS, com indicador de compatibilidade com a RAM disponível.
-- **Chat em streaming** no painel web com perfis de sistema, controle de criatividade (*temperature*), tamanho de contexto (`512–8192`), limite de tokens, botão de parar geração, contagem de `tokens/s` e exportação em `.md`.
-- **API compatível com OpenAI (`/v1`)** na rede local protegida por chave Bearer (`rv-...`), pronta para conectar clientes externos como Open WebUI, Continue ou scripts `curl`/Python.
+- Roda modelos `.gguf` no próprio aparelho (requer **Android 9 ou mais novo** e **64 bits `arm64-v8a`**).
+- Catálogo de modelos, download por link, chat com resposta em tempo real e API compatível com a da OpenAI.
 
 ---
 
@@ -53,7 +47,7 @@ Funciona a partir do **Android 5.0 (Lollipop)** e gerencia servidores de **Arqui
 | :--- | :--- | :--- | :--- |
 | Painel Web & API `/v1` | `8080` (configurável) | TCP (HTTP) | Protegido por PIN (painel) e chave Bearer (`/v1`) |
 | Minecraft Java | `25565` (configurável) | TCP | Configurável em `server.properties` |
-| Minecraft Bedrock (Geyser) | `19132` | UDP | Ativado opcionalmente no painel Minecraft |
+| Minecraft Bedrock | `19132` (configurável) | UDP | Servidor próprio, instalado na aba Bedrock |
 
 > **Segurança:** o CellHost foi projetado para uso em **rede local (Wi-Fi)**. Não exponha a porta do painel web diretamente na internet sem um túnel seguro.
 
@@ -75,10 +69,10 @@ Funciona a partir do **Android 5.0 (Lollipop)** e gerencia servidores de **Arqui
 
 ## Estrutura do projeto
 
-- `app/src/main/java/app/reviva/hub/MainActivity.kt` — Interface Android nativa em tema escuro com abas (*Painel*, *Recursos*, *Ajustes*).
-- `app/src/main/java/app/reviva/hub/HubService.kt` — Serviço em primeiro plano, `WakeLock`/`WifiLock` e monitoramento térmico/bateria.
-- `app/src/main/java/app/reviva/hub/WebPanel.kt` — Servidor HTTP embarcado (`NanoHTTPD`), autenticação, streaming e proxy `/v1`.
-- `app/src/main/assets/panel/index.html` — Painel web completo em modo escuro.
-- `app/src/main/java/app/reviva/hub/FileStore.kt` — Gerenciador de arquivos seguro com isolamento de diretório.
-- `app/src/main/java/app/reviva/hub/Mc.kt` / `McApi.kt` — Gerenciamento completo do servidor PaperMC, plugins, backups e console.
-- `app/src/main/java/app/reviva/hub/Ai.kt` / `AiApi.kt` — Motor `llama.cpp`, download de modelos `.gguf` e gerenciamento da IA local.
+- `MainActivity.kt`: tela para ligar o hub; o painel abre dentro do app.
+- `HubService.kt`: serviço em primeiro plano e proteção de temperatura e bateria.
+- `WebPanel.kt`: servidor HTTP e rotas da API.
+- `GameServer.kt` / `McApi.kt`: servidores Java e Bedrock.
+- `Ai.kt` / `AiApi.kt`: motor `llama.cpp` e modelos.
+- `FileStore.kt`: operações de arquivos.
+- `app/src/main/assets/panel/`: painel web (`index.html`, `app.css`, `app.js`, `files.js`, `servers.js`, `ai.js`).

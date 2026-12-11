@@ -46,6 +46,10 @@ class HubConfig(ctx: Context) {
         get() = p.getBoolean("mcAutoStart", false)
         set(v) = p.edit().putBoolean("mcAutoStart", v).apply()
 
+    var bedrockAutoStart: Boolean
+        get() = p.getBoolean("bedrockAutoStart", false)
+        set(v) = p.edit().putBoolean("bedrockAutoStart", v).apply()
+
     var aiAutoStart: Boolean
         get() = p.getBoolean("aiAutoStart", false)
         set(v) = p.edit().putBoolean("aiAutoStart", v).apply()

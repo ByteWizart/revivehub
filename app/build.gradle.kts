@@ -5,13 +5,17 @@ plugins {
 android {
     namespace = "app.reviva.hub"
     compileSdk = 34
+    ndkVersion = "27.2.12479018"
+    // Só existe para o APK levar a libc++_shared.so, exigida pelo Java baixado para o Minecraft.
+    externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt") } }
     defaultConfig {
         applicationId = "app.reviva.hub"
         minSdk = 21
         // targetSdk 28 de propósito: permite executar binários dos servidores (etapas 2-4) no Android 10+
         targetSdk = 28
-        versionCode = 4
-        versionName = "0.4.0"
+        versionCode = 5
+        versionName = "0.5.0"
+        externalNativeBuild { cmake { arguments += "-DANDROID_STL=c++_shared" } }
     }
     compileOptions {
         isCoreLibraryDesugaringEnabled = true

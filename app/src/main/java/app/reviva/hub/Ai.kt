@@ -17,7 +17,14 @@ object LlamaRuntime {
     const val TAG = "b13141"
     const val SHA = "c33ed6ba3f83ca5179b7be6d2a855e047cd94c4ed1052abedd654319cfec8655"
 
-    fun supported(): Boolean = Build.SUPPORTED_ABIS.contains("arm64-v8a")
+    /** O pacote oficial do llama.cpp é compilado para Android 9 (API 28) ou mais novo. */
+    fun unsupportedReason(): String? = when {
+        !Build.SUPPORTED_ABIS.contains("arm64-v8a") -> "a IA local só funciona em celulares de 64 bits (arm64)"
+        Build.VERSION.SDK_INT < 28 -> "a IA local precisa do Android 9 ou mais novo"
+        else -> null
+    }
+
+    fun supported(): Boolean = unsupportedReason() == null
     fun home(ctx: Context) = File(ctx.filesDir, "llama/llama-" + TAG)
     fun installed(ctx: Context) = File(home(ctx), "llama-server").exists() && File(home(ctx), "libllama.so").exists()
 
@@ -107,6 +114,7 @@ object Ai {
         .put("busy", busy)
         .put("runtime", LlamaRuntime.installed(ctx))
         .put("supported", LlamaRuntime.supported())
+        .put("reason", LlamaRuntime.unsupportedReason() ?: "")
         .put("model", activeModel)
         .put("ctx", prefs.getInt("ctx", 2048))
 
@@ -129,7 +137,7 @@ object Ai {
         }
         Thread {
             try {
-                if (!LlamaRuntime.supported()) throw Exception("a IA local só funciona em celulares de 64 bits (arm64)")
+                LlamaRuntime.unsupportedReason()?.let { throw Exception(it) }
                 if (ctx.filesDir.usableSpace < 500L * 1024 * 1024) throw Exception("pouco espaço livre: são necessários uns 500 MB")
                 LlamaRuntime.install(ctx) { message = it }
                 message = ""
@@ -191,15 +199,17 @@ object Ai {
             val f = File(modelsDir, file)
             if (!Regex("[A-Za-z0-9._-]+\\.gguf").matches(file) || !f.exists()) { message = "Modelo não encontrado"; return }
             val cfg = HubConfig(ctx)
-            val needMb = (f.length() / 1048576 * 1.2 + 300 + ctxSize * 0.15).toInt()
-            if (needMb > cfg.ramMb) { message = "Esse modelo precisa de uns " + needMb + " MB e o limite de memória do hub é " + cfg.ramMb + " MB. Aumente o limite ou escolha um modelo menor."; return }
+            // O modelo é lido direto do arquivo (mmap): só recusamos o que não cabe no aparelho.
+            val needMb = (f.length() / 1048576 * 1.05 + 150 + ctxSize * 0.1).toInt()
+            val total = SystemStats.totalRamMb(ctx)
+            if (needMb > total * 0.8) { message = "Esse modelo precisa de uns " + needMb + " MB e o aparelho tem " + total + " MB de RAM. Escolha um modelo menor ou reduza o contexto."; return }
             val free = SystemStats.availRamMb(ctx)
-            if (needMb > free + 200) { message = "Memória livre insuficiente (precisa de uns " + needMb + " MB, há " + free + " MB livres). Pare o Minecraft ou escolha um modelo menor."; return }
+            val warn = if (needMb > free + 200) "Pouca memória livre (" + free + " MB): a IA pode ficar lenta. Parar o Minecraft ajuda." else ""
             activeModel = file
             prefs.edit().putString("model", file).putInt("ctx", ctxSize).apply()
             wantRun = true
             state = McState.STARTING
-            message = ""
+            message = warn
         }
         Thread { run(file, ctxSize) }.start()
     }

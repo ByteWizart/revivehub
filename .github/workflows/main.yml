@@ -2,6 +2,7 @@ name: Build APK
 on:
   push:
     branches: [main, master]
+  pull_request:
   workflow_dispatch:
 jobs:
   build:
@@ -16,6 +17,8 @@ jobs:
         with:
           gradle-version: 8.7
       - run: gradle assembleDebug --no-daemon
+      - name: Conferir se o APK leva a libc++ (necessária para o Java do Minecraft)
+        run: unzip -l app/build/outputs/apk/debug/*.apk | grep 'lib/arm64-v8a/libc++_shared.so'
       - uses: actions/upload-artifact@v4
         with:
           name: reviva-hub-debug
