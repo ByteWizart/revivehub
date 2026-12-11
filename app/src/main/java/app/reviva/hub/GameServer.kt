@@ -139,7 +139,7 @@ class GameServer(val edition: Edition) {
             .put("ramMb", cfg.ramMb)
             .put("cores", cfg.cores)
             .put("ip", SystemStats.localIp())
-            .put("remoteAddr", if (isBedrock) "" else RemoteAccess.publicMcAddr ?: "")
+            .put("remoteAddr", if (RemoteAccess.publicMcEdition == edition) RemoteAccess.publicMcAddr ?: "" else "")
     }
 
     fun port(): Int = loadProps().getProperty("server-port")?.toIntOrNull() ?: edition.defaultPort

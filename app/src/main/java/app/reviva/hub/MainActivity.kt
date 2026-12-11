@@ -56,6 +56,8 @@ class MainActivity : Activity() {
 
     private lateinit var stateTv: TextView
     private lateinit var addressTv: TextView
+    private lateinit var remoteSwitch: android.widget.Switch
+    private lateinit var remoteTv: TextView
     private lateinit var pinTv: TextView
     private lateinit var toggle: Button
     private lateinit var openBtn: Button
@@ -151,6 +153,28 @@ class MainActivity : Activity() {
         access.addView(pinRow)
         column.addView(access, lp(22))
 
+        val remote = card()
+        remoteSwitch = android.widget.Switch(this).apply {
+            text = "Acesso de fora da rede"
+            textSize = 16f
+            setTextColor(ink)
+            isChecked = cfg.remoteEnabled
+            setOnClickListener {
+                cfg.remoteEnabled = isChecked
+                RemoteAccess.sync(applicationContext)
+                refresh()
+            }
+        }
+        remote.addView(remoteSwitch)
+        remoteTv = text("Sem conta e sem mexer no roteador.", 12.5f, muted).apply {
+            setOnClickListener {
+                val u = RemoteAccess.publicUrl
+                if (u != null) copy("Link", u)
+            }
+        }
+        remote.addView(remoteTv, lp(6))
+        column.addView(remote, lp(14))
+
         toggle = button("Iniciar hub", true) { toggleHub() }
         column.addView(toggle, lp(16))
         openBtn = button("Abrir painel") { openPanel() }
@@ -208,6 +232,14 @@ class MainActivity : Activity() {
             else -> "No ar"
         }
         addressTv.text = if (on) address() else "—"
+        remoteSwitch.isChecked = cfg.remoteEnabled
+        remoteTv.text = when {
+            !cfg.remoteEnabled -> "Sem conta e sem mexer no roteador."
+            !on -> "Liga junto com o hub."
+            RemoteAccess.publicUrl != null ->
+                RemoteAccess.publicUrl + (RemoteAccess.publicMcAddr?.let { "\nMinecraft: $it" } ?: "") + "\n(toque para copiar)"
+            else -> RemoteAccess.statusText
+        }
         toggle.text = if (on) "Parar hub" else "Iniciar hub"
         openBtn.isEnabled = on
         openBtn.alpha = if (on) 1f else 0.4f

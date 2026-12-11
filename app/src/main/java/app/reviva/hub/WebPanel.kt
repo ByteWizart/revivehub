@@ -187,9 +187,6 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
         if (o.has("aiApi")) cfg.aiApi = o.getBoolean("aiApi")
         var remoteChanged = false
         if (o.has("remoteEnabled")) { cfg.remoteEnabled = o.getBoolean("remoteEnabled"); remoteChanged = true }
-        if (o.has("remoteMode")) { cfg.remoteMode = o.getString("remoteMode"); remoteChanged = true }
-        if (o.has("remoteMcTunnel")) { cfg.remoteMcTunnel = o.getBoolean("remoteMcTunnel"); remoteChanged = true }
-        if (o.has("remoteToken")) { cfg.remoteToken = o.optString("remoteToken", ""); remoteChanged = true }
         if (remoteChanged) RemoteAccess.sync(ctx)
     }
 

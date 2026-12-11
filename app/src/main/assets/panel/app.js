@@ -165,8 +165,6 @@ function renderStatus(s) {
   $('#cFiles').checked = s.filesEnabled;
   const r = s.remote;
   $('#rOn').checked = r.enabled;
-  $('#rMc').checked = r.mcTunnel;
-  $$('#rMode button').forEach(b => b.setAttribute('aria-pressed', b.dataset.rm === r.mode));
   $('#rUrl').textContent = r.publicUrl || (r.enabled ? r.statusText : 'Desativado');
   $('#rCopy').disabled = !r.publicUrl;
   $('#rMsg').textContent = r.enabled ? r.statusText + (r.publicMcAddr ? ' · Minecraft: ' + r.publicMcAddr : '') : '';
@@ -195,8 +193,6 @@ function wireCommon() {
   $$('[data-cfg]').forEach(i => { i.onchange = () => save({ [i.dataset.cfg]: i.checked }); });
   $('#cFiles').onchange = e => save({ filesEnabled: e.target.checked });
   $('#rOn').onchange = e => save({ remoteEnabled: e.target.checked });
-  $('#rMc').onchange = e => save({ remoteMcTunnel: e.target.checked });
-  $$('#rMode button').forEach(b => { b.onclick = () => save({ remoteMode: b.dataset.rm }); });
   $('#rCopy').onclick = () => copy($('#rUrl').textContent);
 }
 
