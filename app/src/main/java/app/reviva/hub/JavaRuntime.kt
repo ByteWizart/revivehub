@@ -115,10 +115,11 @@ object JavaRuntime {
                 JavaShas.TAG + "/jre-" + major + "-" + a + ".tar.xz"
         } else null
 
-        var downloaded = false
         var lastErr: Exception? = null
+        // O APK já traz o Java: só copia (sem internet).
+        var downloaded = Bundle.copy(ctx, "jre-" + major + "-" + a + ".tar.xz", tar)
 
-        if (primaryUrl != null) {
+        if (!downloaded && primaryUrl != null) {
             try {
                 status("Baixando o Java $major...")
                 Net.download(primaryUrl, tar, primarySha) { d, t ->

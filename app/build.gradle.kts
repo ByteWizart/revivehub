@@ -24,6 +24,8 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     packaging { jniLibs { useLegacyPackaging = true } }
+    // Pacotes embutidos já vêm comprimidos: guarda como estão (instala mais rápido).
+    androidResources { noCompress += listOf("xz", "gz", "jar") }
     val debugKeystore = file("${rootDir}/debug.keystore")
     if (debugKeystore.exists()) {
         signingConfigs {

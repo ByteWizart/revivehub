@@ -153,7 +153,13 @@ class GameServer(val edition: Edition) {
 
     fun versions(): List<String> {
         if (isBedrock) return listOf("Dragonfly")
-        val g = JSONObject(Net.getJson("https://fill.papermc.io/v3/projects/paper")).getJSONObject("versions")
+        val bundled = Bundle.list(ctx, "paper-", ".jar").map { it.removePrefix("paper-").removeSuffix(".jar") }
+        val g = try {
+            JSONObject(Net.getJson("https://fill.papermc.io/v3/projects/paper")).getJSONObject("versions")
+        } catch (e: Exception) {
+            if (bundled.isNotEmpty()) return bundled
+            throw e
+        }
         val out = ArrayList<String>()
         val ks = g.keys()
         while (ks.hasNext()) {
@@ -162,7 +168,7 @@ class GameServer(val edition: Edition) {
         }
         val sup = out.filter { supported(it) }
         val stable = sup.filter { !it.contains('-') }
-        return if (stable.isNotEmpty()) stable else sup
+        return (bundled + (if (stable.isNotEmpty()) stable else sup)).distinct()
     }
 
     private fun javaMajor(version: String) = if (isBedrock) 21 else JavaRuntime.majorFor(version)
@@ -186,16 +192,13 @@ class GameServer(val edition: Edition) {
             try {
                 if (ctx.filesDir.usableSpace < 450L * 1024 * 1024) throw Exception("pouco espaço livre: são necessários uns 450 MB")
                 JavaRuntime.install(ctx, javaMajor(version), forceJava) { message = it }
-                val label: String
-                val url: String
-                var sha: String? = null
-                message = "Procurando o Paper " + version + "..."
-                val build = paperBuild(version)
-                label = version
-                url = build.first
-                sha = build.second
                 dir.mkdirs()
-                Net.download(url, File(dir, "server.jar"), sha) { d, t -> message = "Baixando o servidor: " + Net.pct(d, t) }
+                if (!Bundle.copy(ctx, "paper-" + version + ".jar", File(dir, "server.jar"))) {
+                    message = "Procurando o Paper " + version + "..."
+                    val build = paperBuild(version)
+                    Net.download(build.first, File(dir, "server.jar"), build.second) { d, t -> message = "Baixando o servidor: " + Net.pct(d, t) }
+                }
+                val label = version
                 prefs.edit().putString("version", label).apply()
                 writeDefaultProps()
                 message = ""

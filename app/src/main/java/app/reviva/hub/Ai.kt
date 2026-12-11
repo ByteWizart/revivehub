@@ -37,8 +37,10 @@ object LlamaRuntime {
     fun install(ctx: Context, status: (String) -> Unit) {
         val tar = File(ctx.cacheDir, "llama-" + TAG + ".tar.gz")
         val url = "https://github.com/ggml-org/llama.cpp/releases/download/" + TAG + "/llama-" + TAG + "-bin-android-arm64.tar.gz"
-        status("Baixando o motor de IA...")
-        Net.download(url, tar, SHA) { d, t -> status("Baixando o motor de IA: " + Net.pct(d, t)) }
+        if (!Bundle.copy(ctx, "llama.tar.gz", tar)) {
+            status("Baixando o motor de IA...")
+            Net.download(url, tar, SHA) { d, t -> status("Baixando o motor de IA: " + Net.pct(d, t)) }
+        }
         status("Extraindo o motor de IA (pode levar alguns minutos)...")
         File(ctx.filesDir, "llama").deleteRecursively()
         TarXz.extract(tar, File(ctx.filesDir, "llama"), true) { wanted(it) }
