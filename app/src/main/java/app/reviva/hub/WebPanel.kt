@@ -161,7 +161,7 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
                 .put("keepAwake", cfg.keepAwake)
                 .put("autoStartHub", cfg.autoStartHub)
                 .put("mcAutoStart", cfg.mcAutoStart)
-                .put("bedrockAutoStart", cfg.bedrockAutoStart)
+                .put("mcEdition", cfg.mcEdition)
                 .put("aiAutoStart", cfg.aiAutoStart)
                 .put("aiApi", cfg.aiApi))
             .put("remote", RemoteAccess.statusJson())
@@ -182,7 +182,7 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
         if (o.has("filesEnabled")) cfg.filesEnabled = o.getBoolean("filesEnabled")
         if (o.has("autoStartHub")) cfg.autoStartHub = o.getBoolean("autoStartHub")
         if (o.has("mcAutoStart")) cfg.mcAutoStart = o.getBoolean("mcAutoStart")
-        if (o.has("bedrockAutoStart")) cfg.bedrockAutoStart = o.getBoolean("bedrockAutoStart")
+        if (o.has("mcEdition")) cfg.mcEdition = o.getString("mcEdition")
         if (o.has("aiAutoStart")) cfg.aiAutoStart = o.getBoolean("aiAutoStart")
         if (o.has("aiApi")) cfg.aiApi = o.getBoolean("aiApi")
         var remoteChanged = false

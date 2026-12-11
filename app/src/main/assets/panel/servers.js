@@ -22,7 +22,7 @@ class ServerPage {
     this.after = 0;
     this.tab = 'console';
     this.state = '';
-    this.root = $('[data-page=' + id + ']');
+    this.root = $('#srv-' + id);
     this.build();
   }
 
@@ -91,7 +91,7 @@ class ServerPage {
         ui.public, ui.eulaBox, el('div', { className: 'row' }, ui.start, ui.restart, ui.stop)),
       tabs, ...Object.values(panes));
     this.root.replaceChildren(
-      el('header', { className: 'page-head' }, el('div', null, el('h1', { textContent: this.bedrock ? 'Minecraft Bedrock' : 'Minecraft Java' }), ui.msg), ui.state),
+      el('div', { className: 'page-head' }, ui.msg, ui.state),
       ui.installBox, ui.main);
     ui.main.hidden = ui.installBox.hidden = true;
     this.select('console');
@@ -208,12 +208,40 @@ class ServerPage {
 }
 
 const servers = {};
+const RUNNING = ['STARTING', 'RUNNING', 'STOPPING'];
+let edition = 'java';
+const current = () => servers[edition === 'bedrock' ? 'bedrock' : 'mc'];
+
+/** Mostra só a edição escolhida. Se um servidor estiver ligado, é sempre ele. */
+function showEdition(s) {
+  const on = RUNNING.includes(s.services.bedrock.state) ? 'bedrock' : RUNNING.includes(s.services.mc.state) ? 'java' : '';
+  const next = on || s.config.mcEdition;
+  const changed = next !== edition;
+  edition = next;
+  $$('#mcEdition button').forEach(b => {
+    b.setAttribute('aria-pressed', b.dataset.edition === edition);
+    b.disabled = !!on && b.dataset.edition !== on;
+    b.title = b.disabled ? 'Pare o servidor para trocar de edição' : '';
+  });
+  $('#srv-mc').hidden = edition !== 'java';
+  $('#srv-bedrock').hidden = edition !== 'bedrock';
+  if (changed && view === 'mc') openServer();
+}
+
+function openServer() {
+  const s = current();
+  s.load().then(() => { s.select(s.tab); s.log(); });
+}
+
 function serversInit() {
   servers.mc = new ServerPage('mc', false);
   servers.bedrock = new ServerPage('bedrock', true);
-  Object.values(servers).forEach(s => { views[s.id] = () => { s.load().then(() => s.select(s.tab)); s.log(); }; });
+  views.mc = () => { refresh().catch(() => {}); openServer(); };
+  $$('#mcEdition button').forEach(b => { b.onclick = () => save({ mcEdition: b.dataset.edition }); });
 }
-function serversTick() {
-  const s = servers[view];
-  if (s) { s.load(); s.log(); }
+function serversTick(tick) {
+  if (view !== 'mc') return;
+  if (tick % 2 === 0) refresh().catch(() => {});
+  current().load();
+  current().log();
 }

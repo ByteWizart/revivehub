@@ -68,8 +68,10 @@ class HubService : Service() {
                 Mc.setup(applicationContext)
                 Bedrock.setup(applicationContext)
                 Ai.setup(applicationContext)
-                if (c.mcAutoStart && Mc.installedVersion() != null && Mc.eulaAccepted()) Mc.start()
-                if (c.bedrockAutoStart && Bedrock.installedVersion() != null) Bedrock.start()
+                if (c.mcAutoStart) {
+                    val server = if (c.mcEdition == "bedrock") Bedrock else Mc
+                    if (server.installedVersion() != null && server.eulaAccepted()) server.start()
+                }
                 if (c.aiAutoStart) Ai.autoStart()
                 RemoteAccess.sync(applicationContext)
                 handler.post(guard)

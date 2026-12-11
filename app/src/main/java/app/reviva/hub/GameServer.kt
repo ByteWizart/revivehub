@@ -26,6 +26,9 @@ val Mc = GameServer(Edition.JAVA)
 /** Edição Bedrock nativa: Nukkit PM1E (protocolo Bedrock próprio, sem servidor Java nem Geyser). */
 val Bedrock = GameServer(Edition.BEDROCK)
 
+/** Garante que só uma das edições rode por vez, mesmo com dois pedidos ao mesmo tempo. */
+private val startLock = Any()
+
 /** Um servidor de Minecraft como processo filho, usando os limites de recursos do hub. */
 class GameServer(val edition: Edition) {
     private val isBedrock = edition == Edition.BEDROCK
@@ -346,9 +349,17 @@ class GameServer(val edition: Edition) {
     }
 
     // ---------- execução ----------
+    val active: Boolean
+        get() = state == McState.STARTING || state == McState.RUNNING || state == McState.STOPPING
+
     fun start() {
-        synchronized(this) {
+        synchronized(startLock) {
             if (state != McState.STOPPED && state != McState.ERROR) return
+            val other = if (isBedrock) Mc else Bedrock
+            if (other.active) {
+                message = "Pare o servidor " + (if (isBedrock) "Java" else "Bedrock") + " antes: só um roda por vez."
+                return
+            }
             if (installedVersion() == null) { message = "Instale o servidor primeiro"; return }
             if (!eulaAccepted()) { message = "Aceite o EULA da Mojang para iniciar"; return }
             wantRun = true

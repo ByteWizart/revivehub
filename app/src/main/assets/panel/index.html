@@ -26,8 +26,7 @@
     <div class="brand"><img src="/logo.png" alt="" width="32" height="32"><span>CellHost</span></div>
     <button data-view="home"><svg><use href="#i-home"/></svg><span>Início</span></button>
     <button data-view="files"><svg><use href="#i-folder"/></svg><span>Arquivos</span></button>
-    <button data-view="mc"><svg><use href="#i-cube"/></svg><span>Java</span></button>
-    <button data-view="bedrock"><svg><use href="#i-block"/></svg><span>Bedrock</span></button>
+    <button data-view="mc"><svg><use href="#i-cube"/></svg><span>Minecraft</span></button>
     <button data-view="ai"><svg><use href="#i-spark"/></svg><span>IA</span></button>
     <button data-view="settings"><svg><use href="#i-gear"/></svg><span>Ajustes</span></button>
     <div class="side-foot"><span id="hubState" class="tag">…</span><button id="logout" class="link">Sair</button></div>
@@ -46,8 +45,7 @@
       <h2>Serviços</h2>
       <div class="services">
         <button class="service" data-go="files"><svg><use href="#i-folder"/></svg><span><b>Arquivos</b><small id="svFiles">—</small></span></button>
-        <button class="service" data-go="mc"><svg><use href="#i-cube"/></svg><span><b>Minecraft Java</b><small id="svMc">—</small></span></button>
-        <button class="service" data-go="bedrock"><svg><use href="#i-block"/></svg><span><b>Minecraft Bedrock</b><small id="svBedrock">—</small></span></button>
+        <button class="service" data-go="mc"><svg><use href="#i-cube"/></svg><span><b>Minecraft</b><small id="svMc">—</small></span></button>
         <button class="service" data-go="ai"><svg><use href="#i-spark"/></svg><span><b>IA local</b><small id="svAi">—</small></span></button>
       </div>
     </section>
@@ -88,9 +86,13 @@
       <input type="file" id="fInput" multiple hidden>
     </section>
 
-    <!-- MINECRAFT (as duas edições usam o mesmo modelo) -->
-    <section data-page="mc" hidden></section>
-    <section data-page="bedrock" hidden></section>
+    <!-- MINECRAFT: uma aba só; a edição escolhida é a que roda -->
+    <section data-page="mc" hidden>
+      <header class="page-head"><div><h1>Minecraft</h1><p class="muted">Escolha a edição. Só um servidor roda por vez.</p></div></header>
+      <div class="segmented" id="mcEdition"><button data-edition="java">Java</button><button data-edition="bedrock">Bedrock</button></div>
+      <div id="srv-mc"></div>
+      <div id="srv-bedrock" hidden></div>
+    </section>
 
     <!-- IA -->
     <section data-page="ai" hidden>
@@ -150,8 +152,7 @@
         <div class="panel"><h2>Inicialização</h2>
           <label class="switch"><input type="checkbox" data-cfg="keepAwake">Manter CPU e Wi-Fi ativos</label>
           <label class="switch"><input type="checkbox" data-cfg="autoStartHub">Ligar o CellHost junto com o celular</label>
-          <label class="switch"><input type="checkbox" data-cfg="mcAutoStart">Iniciar o Minecraft Java com o hub</label>
-          <label class="switch"><input type="checkbox" data-cfg="bedrockAutoStart">Iniciar o Minecraft Bedrock com o hub</label>
+          <label class="switch"><input type="checkbox" data-cfg="mcAutoStart">Iniciar o Minecraft com o hub</label>
           <label class="switch"><input type="checkbox" data-cfg="aiAutoStart">Carregar a IA com o hub</label>
           <label class="switch"><input type="checkbox" id="cFiles">Servidor de arquivos ligado</label>
         </div>

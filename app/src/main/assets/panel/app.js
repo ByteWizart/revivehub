@@ -149,8 +149,9 @@ function renderStatus(s) {
   $('#sTemp').textContent = s.battery.tempC + ' °C';
   meter('#mTemp', s.battery.tempC * 100 / s.config.tempLimitC);
   $('#svFiles').textContent = s.filesEnabled ? 'ligado' : 'desligado';
-  $('#svMc').textContent = s.services.mc.label;
-  $('#svBedrock').textContent = s.services.bedrock.label;
+  const bedrock = s.config.mcEdition === 'bedrock';
+  $('#svMc').textContent = (bedrock ? 'Bedrock · ' : 'Java · ') + s.services[bedrock ? 'bedrock' : 'mc'].label;
+  showEdition(s);
   $('#svAi').textContent = s.services.ai.label;
 
   const c = s.config;
