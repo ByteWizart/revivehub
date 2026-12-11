@@ -431,8 +431,16 @@ class GameServer(val edition: Edition) {
         // Menos memória por thread e inicialização mais rápida a partir da segunda vez.
         cmd.add("-Xss512k")
         cmd.add("-XX:+UseStringDeduplication")
-        // O NetherNet carrega a libdatachannel-java.so que vem no APK.
-        if (isBedrock) cmd.add("-Djava.library.path=" + ctx.applicationInfo.nativeLibraryDir)
+        if (isBedrock) {
+            // Sem a biblioteca nativa o NetherNet derruba o servidor ao iniciar: fica só o RakNet.
+            val netherNet = File(ctx.applicationInfo.nativeLibraryDir, "libdatachannel-java.so").exists()
+            val p = loadProps()
+            p.setProperty("raknet", "on")
+            p.setProperty("nethernet", if (netherNet) "on" else "off")
+            saveProps(p)
+            if (netherNet) cmd.add("-Djava.library.path=" + ctx.applicationInfo.nativeLibraryDir)
+            else addLog("[CellHost] Aviso: NetherNet indisponível no Android. Versões 26.60 ou mais novas do jogo não conseguem entrar.")
+        }
         cmd.add("-XX:ActiveProcessorCount=" + cores)
         cmd.add("-Djava.io.tmpdir=" + tmp.path)
         cmd.add("-Dfile.encoding=UTF-8")

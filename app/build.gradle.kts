@@ -43,9 +43,6 @@ android {
 }
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")
-    // Biblioteca nativa do NetherNet para Android, usada pelo processo Java do servidor Bedrock.
-    // A versão tem de ser a mesma que o servidor (Nukkit PM1E) declara no pom.xml dele.
-    implementation("dev.opencollab:libdatachannel-java-android:0.24.6.0-SNAPSHOT") { isTransitive = false }
     implementation("org.nanohttpd:nanohttpd:2.3.1")
     implementation("org.tukaani:xz:1.9")
     implementation("com.github.mwiede:jsch:0.2.21")
