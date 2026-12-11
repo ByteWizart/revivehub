@@ -5,13 +5,16 @@ const MODES = ['Sobrevivência', 'Criativo', 'Aventura', 'Espectador'];
 const choices = (values, labels) => values.map((v, i) => [v, labels[i]]);
 
 function props(bedrock) {
-  const common = [['motd', 'Nome do servidor'], ['max-players', 'Máximo de jogadores', 'number'], ['server-port', bedrock ? 'Porta UDP' : 'Porta TCP', 'number'],
-    ['difficulty', 'Dificuldade', choices(bedrock ? ['0', '1', '2', '3'] : ['peaceful', 'easy', 'normal', 'hard'], NUM)],
-    ['gamemode', 'Modo de jogo', choices(bedrock ? ['0', '1', '2', '3'] : ['survival', 'creative', 'adventure', 'spectator'], MODES)],
+  if (bedrock) {
+    return [['motd', 'Nome do servidor'], ['max-players', 'Máximo de jogadores', 'number'], ['server-port', 'Porta (TCP e UDP)', 'number'],
+      ['xbox-auth', 'Exigir conta Xbox', 'check']];
+  }
+  const common = [['motd', 'Nome do servidor'], ['max-players', 'Máximo de jogadores', 'number'], ['server-port', 'Porta TCP', 'number'],
+    ['difficulty', 'Dificuldade', choices(['peaceful', 'easy', 'normal', 'hard'], NUM)],
+    ['gamemode', 'Modo de jogo', choices(['survival', 'creative', 'adventure', 'spectator'], MODES)],
     ['view-distance', 'Distância de visão', 'number'], ['spawn-protection', 'Proteção do spawn (blocos)', 'number'],
     ['pvp', 'PvP', 'check'], ['hardcore', 'Hardcore', 'check'], ['allow-flight', 'Permitir voo', 'check'], ['white-list', 'Lista de permissão', 'check']];
-  return common.concat(bedrock ? [['xbox-auth', 'Exigir conta Xbox', 'check']]
-    : [['simulation-distance', 'Distância de simulação', 'number'], ['online-mode', 'Só contas originais', 'check'], ['enable-command-block', 'Blocos de comando', 'check']]);
+  return common.concat([['simulation-distance', 'Distância de simulação', 'number'], ['online-mode', 'Só contas originais', 'check'], ['enable-command-block', 'Blocos de comando', 'check']]);
 }
 
 class ServerPage {
@@ -40,7 +43,7 @@ class ServerPage {
     ui.installBox = el('div', { className: 'panel' },
       el('h2', { textContent: this.bedrock ? 'Instalar o servidor Bedrock' : 'Instalar o PaperMC' }),
       el('p', { className: 'muted', textContent: this.bedrock
-        ? 'Servidor que fala o protocolo Bedrock direto (Nukkit PM1E). Não usa o servidor Java nem Geyser. Não é o servidor oficial da Mojang, que não roda em processadores de celular.'
+        ? 'Servidor Bedrock nativo (Dragonfly), já incluído no app. Aceita o jogo mais novo (NetherNet) e o antigo (RakNet). Não usa Java nem Geyser. Não é o servidor oficial da Mojang, que não roda em processadores de celular.'
         : 'Baixa o Java e o PaperMC. Em aparelhos antigos, prefira 1.20 ou 1.21.' }),
       el('div', { className: 'row' }, ui.version, ui.install));
 
@@ -175,7 +178,7 @@ class ServerPage {
 
   async loadPlugins() {
     const j = await api(this.base + 'plugins');
-    this.records(this.ui.plugins, j.plugins, this.bedrock ? 'Nenhum plugin Nukkit instalado.' : 'Nenhum plugin Paper instalado.',
+    this.records(this.ui.plugins, j.plugins, this.bedrock ? 'O servidor Bedrock nativo não usa plugins.' : 'Nenhum plugin Paper instalado.',
       x => [this.deleter('plugins', x.name, () => this.loadPlugins())]);
   }
 

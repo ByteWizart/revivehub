@@ -23,8 +23,8 @@ Funciona a partir do **Android 5.0 (Lollipop)** e gerencia servidores de **Arqui
 
 ### 3. Minecraft Java e Bedrock
 - **Java:** PaperMC com instalação automática do Java.
-- **Bedrock:** servidor próprio, que fala o protocolo Bedrock (Nukkit PM1E, porta `19132 UDP`), sem servidor Java nem Geyser. Não é o servidor oficial da Mojang, que não tem versão para processadores ARM.
-- **Limitação atual:** falta a biblioteca NetherNet para Android, então o jogo 26.60 ou mais novo não consegue entrar no servidor Bedrock.
+- **Bedrock:** servidor Bedrock nativo escrito em Go (Dragonfly), já incluído no APK. Aceita o jogo novo (NetherNet: `19132 TCP` + `20132 UDP`) e o antigo (RakNet: `19132 UDP`), sem Java e sem Geyser. Não é o servidor oficial da Mojang, que não tem versão para processadores ARM.
+- No jogo novo, entre pelo endereço e porta; o servidor usa HTTP simples e o jogo pode pedir para confiar no servidor na primeira vez.
 - Uma só aba Minecraft: você escolhe Java ou Bedrock, e só um servidor roda por vez.
 - Cada edição tem console, jogadores, plugins, backups e configurações.
 

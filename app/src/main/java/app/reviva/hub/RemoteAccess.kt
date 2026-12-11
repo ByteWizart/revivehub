@@ -289,7 +289,7 @@ object RemoteAccess {
                     val bedrockPort = Bedrock.port()
                     runCatching {
                         // RakNet (UDP), sinalização NetherNet (TCP) e dados do NetherNet (UDP).
-                        for ((port, proto) in listOf(bedrockPort to "UDP", bedrockPort to "TCP", 20132 to "UDP")) {
+                        for ((port, proto) in listOf(bedrockPort to "UDP", bedrockPort to "TCP", (bedrockPort + 1000) to "UDP")) {
                             addUpnpMapping(ctrl, svc, port, proto, localIp, "CellHost MC Bedrock")
                             synchronized(mappedPorts) { mappedPorts.add(port to proto) }
                         }
