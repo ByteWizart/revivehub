@@ -33,8 +33,8 @@ private val startLock = Any()
 /** Um servidor de Minecraft como processo filho, usando os limites de recursos do hub. */
 class GameServer(val edition: Edition) {
     private val isBedrock = edition == Edition.BEDROCK
-    /** Motor do Bedrock: "nukkit" (mais completo, experimental no Android) ou "dragonfly" (leve e nativo). */
-    private fun engine(): String = if (!isBedrock) "" else prefs.getString("engine", "nukkit") ?: "nukkit"
+    /** Motor do Bedrock: "dragonfly" (nativo, aceita o jogo atual) ou "nukkit" (mais completo, mas sem NetherNet no Android). */
+    private fun engine(): String = if (!isBedrock) "" else prefs.getString("engine", "dragonfly") ?: "dragonfly"
     private fun dragon() = isBedrock && engine() == "dragonfly"
     private fun nukkit() = isBedrock && engine() != "dragonfly"
     private lateinit var ctx: Context

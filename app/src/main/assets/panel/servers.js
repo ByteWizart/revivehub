@@ -248,7 +248,7 @@ class ServerPage {
     const out = [];
     if (this.bedrock) {
       known.add('engine');
-      const sel = el('select', null, el('option', { value: 'nukkit', textContent: 'Nukkit: mais completo (experimental no Android)' }), el('option', { value: 'dragonfly', textContent: 'Dragonfly: leve e nativo' }));
+      const sel = el('select', null, el('option', { value: 'dragonfly', textContent: 'Dragonfly: aceita o jogo atual (recomendado)' }), el('option', { value: 'nukkit', textContent: 'Nukkit: mais recursos, mas só aceita o jogo antigo (sem NetherNet no Android)' }));
       sel.value = p.engine;
       sel.dataset.key = 'engine';
       out.push(el('h3', { textContent: 'Motor do servidor', style: 'grid-column:1/-1;margin:0' }), el('label', null, 'Motor (só troca com o servidor parado)', sel));
