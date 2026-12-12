@@ -5,7 +5,7 @@ on:
   pull_request:
   workflow_dispatch:
 jobs:
-  bedrock:
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -13,7 +13,7 @@ jobs:
         with:
           go-version: '1.26'
           cache: false
-      - name: Compilar o servidor Bedrock (Go puro, arm64)
+      - name: Compilar o servidor Bedrock (Go puro, arm64) e embutir no APK
         working-directory: bedrock-server
         env:
           CGO_ENABLED: '0'
@@ -21,58 +21,12 @@ jobs:
           GOARCH: arm64
         run: |
           go mod tidy
-          go build -trimpath -ldflags="-s -w" -o libdragonfly.so .
-          file libdragonfly.so || true
-          ls -l libdragonfly.so
-      - uses: actions/upload-artifact@v4
-        with:
-          name: libdragonfly
-          path: bedrock-server/libdragonfly.so
-  build:
-    needs: bedrock
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: libdragonfly
-          path: app/src/main/jniLibs/arm64-v8a
+          mkdir -p ../app/src/main/jniLibs/arm64-v8a
+          go build -trimpath -ldflags="-s -w" -o ../app/src/main/jniLibs/arm64-v8a/libdragonfly.so .
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
-      - name: Embutir Java, Paper e motor de IA no APK (nada para baixar depois)
-        run: |
-          set -euo pipefail
-          B=app/src/main/assets/bundle
-          mkdir -p "$B"
-          UA="CellHost-CI (https://github.com/ByteWizart/revivehub)"
-          K=app/src/main/java/app/reviva/hub
-          # Java 21 e 25 (arm64), com checagem de SHA-256 fixada no código
-          TAGJ=$(grep -o 'openjdk-[0-9.-]*' $K/JavaShas.kt | head -1)
-          for m in 21 25; do
-            curl -fsSL -A "$UA" -o "$B/jre-$m-aarch64.tar.xz" "https://github.com/Project-crafting/openjdk-android-hostcraft/releases/download/$TAGJ/jre-$m-aarch64.tar.xz"
-            sha=$(grep "\"$m-aarch64\"" $K/JavaShas.kt | grep -o '[0-9a-f]\{64\}')
-            echo "$sha  $B/jre-$m-aarch64.tar.xz" | sha256sum -c -
-          done
-          # Motor de IA (llama.cpp), versão e SHA-256 fixados em Ai.kt
-          LT=$(grep -o 'TAG = "[^"]*"' $K/Ai.kt | head -1 | cut -d'"' -f2)
-          LS=$(grep -o 'SHA = "[^"]*"' $K/Ai.kt | head -1 | cut -d'"' -f2)
-          curl -fsSL -A "$UA" -o "$B/llama.tar.gz" "https://github.com/ggml-org/llama.cpp/releases/download/$LT/llama-$LT-bin-android-arm64.tar.gz"
-          echo "$LS  $B/llama.tar.gz" | sha256sum -c -
-          # PaperMC: a versão mais nova e a mais nova da 1.21 (Java 21)
-          curl -fsSL -A "$UA" https://fill.papermc.io/v3/projects/paper > /tmp/paper.json
-          ALL=$(jq -r '.versions[][]' /tmp/paper.json | grep -v -- '-' | sort -V)
-          NEW=$(echo "$ALL" | tail -1)
-          V21=$(echo "$ALL" | grep '^1\.21' | tail -1 || true)
-          for v in $(printf '%s\n%s\n' "$NEW" "$V21" | sort -u | grep .); do
-            curl -fsSL -A "$UA" "https://fill.papermc.io/v3/projects/paper/versions/$v/builds" > /tmp/b.json
-            url=$(jq -r '[.[]|select(.channel=="STABLE" or .channel=="RECOMMENDED")][0] // .[0] | .downloads["server:default"].url' /tmp/b.json)
-            sha=$(jq -r '[.[]|select(.channel=="STABLE" or .channel=="RECOMMENDED")][0] // .[0] | .downloads["server:default"].checksums.sha256' /tmp/b.json)
-            curl -fsSL -A "$UA" -o "$B/paper-$v.jar" "$url"
-            echo "$sha  $B/paper-$v.jar" | sha256sum -c -
-          done
-          ls -lh "$B"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.7
