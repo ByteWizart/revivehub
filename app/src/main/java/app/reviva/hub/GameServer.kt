@@ -321,7 +321,12 @@ class GameServer(val edition: Edition) {
         "motd" to "CellHost Bedrock", "max-players" to "10", "server-port" to "19132", "xbox-auth" to "true",
         "gamemode" to "0", "difficulty" to "1", "view-distance" to "12", "mute-emotes" to "false",
         "no-join-messages" to "false", "white-list" to "false", "whitelist-names" to "",
-        "save-world" to "true", "save-players" to "true", "resources-required" to "false"
+        "save-world" to "true", "save-players" to "true", "resources-required" to "false",
+        "tick-distance" to "4", "level-name" to "world", "level-seed" to "", "level-type" to "terrain",
+        "pvp" to "true", "hardcore" to "false", "keep-inventory" to "false", "fall-damage" to "true",
+        "fire-damage" to "true", "drowning-damage" to "true", "explosion-damage" to "true",
+        "hunger" to "true", "natural-regeneration" to "true", "do-daylight-cycle" to "true",
+        "do-weather-cycle" to "true", "time-of-day" to ""
     ) else linkedMapOf(
         "motd" to "CellHost Server", "max-players" to "10", "view-distance" to "6",
         "simulation-distance" to "4", "server-port" to "25565", "difficulty" to "easy",
@@ -338,6 +343,8 @@ class GameServer(val edition: Edition) {
         "enforce-secure-profile", "accepts-transfers", "enable-status", "hide-online-players", "log-ips",
         "prevent-proxy-connections", "generate-structures", "allow-nether", "force-gamemode", "spawn-monsters",
         "sync-chunk-writes", "use-native-transport", "enforce-whitelist", "require-resource-pack",
+        "keep-inventory", "fall-damage", "fire-damage", "drowning-damage", "explosion-damage", "hunger",
+        "natural-regeneration", "do-daylight-cycle", "do-weather-cycle",
         "enable-query", "enable-rcon", "broadcast-console-to-ops", "broadcast-rcon-to-ops", "enable-jmx-monitoring"
     )
 
@@ -374,6 +381,10 @@ class GameServer(val edition: Edition) {
         "view-distance" -> (v.toIntOrNull() ?: -1) in 2..32
         "simulation-distance" -> (v.toIntOrNull() ?: -1) in 2..32
         "server-port" -> (v.toIntOrNull() ?: -1) in 1024..65535
+        "tick-distance" -> (v.toIntOrNull() ?: -1) in 4..12
+        "level-type" -> v in listOf("terrain", "flat", "void")
+        "time-of-day" -> v in listOf("", "day", "noon", "night", "midnight")
+        "level-name" -> v.matches(Regex("^[A-Za-z0-9 _.-]{1,40}$")) && v != ".." && v != "."
         "query.port", "rcon.port" -> (v.toIntOrNull() ?: -1) in 1..65535
         "spawn-protection", "player-idle-timeout", "rate-limit", "pause-when-empty-seconds" -> (v.toIntOrNull() ?: -1) >= 0
         "op-permission-level", "function-permission-level" -> (v.toIntOrNull() ?: 0) in 1..4
@@ -742,7 +753,7 @@ class GameServer(val edition: Edition) {
     fun backupAsync() {
         Thread {
             try {
-                val names = if (dragon()) listOf("world", "players") else if (nukkit()) listOf("worlds") else listOf("world", "world_nether", "world_the_end")
+                val names = if (dragon()) listOf(loadProps().getProperty("level-name", "world"), "players") else if (nukkit()) listOf("worlds") else listOf("world", "world_nether", "world_the_end")
                 val worlds = names.map { File(dir, it) }.filter { it.isDirectory }
                 if (worlds.isEmpty()) { message = "Ainda não há mundo para copiar. Inicie o servidor uma vez."; return@Thread }
                 message = "Fazendo backup..."

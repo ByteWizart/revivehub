@@ -9,9 +9,16 @@ const MODES_J = choices(['survival', 'creative', 'adventure', 'spectator'], MODE
 const SECTIONS_BEDROCK = [
   ['Servidor', [['motd', 'Nome do servidor'], ['max-players', 'Máximo de jogadores (0 = sem limite)', 'number'], ['server-port', 'Porta (TCP e UDP)', 'number'],
     ['xbox-auth', 'Exigir conta Xbox', 'check']]],
+  ['Mundo', [['level-name', 'Nome da pasta do mundo'], ['level-seed', 'Semente (vazia = sorteada uma vez)'],
+    ['level-type', 'Tipo de mundo', [['terrain', 'Terreno com relevo, oceanos e praias'], ['flat', 'Plano'], ['void', 'Vazio']]],
+    ['do-daylight-cycle', 'Ciclo de dia e noite', 'check'], ['time-of-day', 'Hora ao iniciar', [['', 'Não mexer'], ['day', 'Dia'], ['noon', 'Meio-dia'], ['night', 'Noite'], ['midnight', 'Meia-noite']]],
+    ['do-weather-cycle', 'Clima (chuva e tempestade)', 'check']]],
   ['Jogo', [['gamemode', 'Modo de jogo', choices(['0', '1', '2', '3'], MODES)], ['difficulty', 'Dificuldade', choices(['0', '1', '2', '3'], NUM)],
-    ['view-distance', 'Distância de visão máxima (blocos de 16)', 'number'], ['mute-emotes', 'Silenciar o chat de emotes', 'check'],
-    ['no-join-messages', 'Sem avisos de entrada e saída', 'check']]],
+    ['pvp', 'PvP (jogador contra jogador)', 'check'], ['hardcore', 'Hardcore (morreu, vira espectador)', 'check'], ['keep-inventory', 'Manter inventário ao morrer', 'check'],
+    ['hunger', 'Fome', 'check'], ['natural-regeneration', 'Regeneração natural de vida', 'check'],
+    ['fall-damage', 'Dano de queda', 'check'], ['fire-damage', 'Dano de fogo e lava', 'check'], ['drowning-damage', 'Dano de afogamento', 'check'],
+    ['explosion-damage', 'Dano de explosão', 'check'], ['mute-emotes', 'Silenciar o chat de emotes', 'check'], ['no-join-messages', 'Sem avisos de entrada e saída', 'check']]],
+  ['Desempenho', [['view-distance', 'Distância de visão máxima (chunks)', 'number'], ['tick-distance', 'Distância de simulação (4 a 12 chunks)', 'number']]],
   ['Acesso', [['white-list', 'Lista de permissão', 'check'], ['whitelist-names', 'Nomes permitidos (separe por vírgula)']]],
   ['Dados', [['save-world', 'Salvar o mundo', 'check'], ['save-players', 'Salvar os dados dos jogadores', 'check'],
     ['resources-required', 'Exigir pacote de recursos', 'check']]]
