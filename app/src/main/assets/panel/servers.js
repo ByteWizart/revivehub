@@ -41,7 +41,15 @@ const SECTIONS_JAVA = [
     ['rcon.port', 'Porta do RCON', 'number'], ['rcon.password', 'Senha do RCON', 'password'], ['broadcast-console-to-ops', 'Mostrar console aos operadores', 'check'],
     ['broadcast-rcon-to-ops', 'Mostrar RCON aos operadores', 'check'], ['enable-jmx-monitoring', 'Monitoramento JMX', 'check']]]
 ];
-function props(bedrock) { return bedrock ? SECTIONS_BEDROCK : SECTIONS_JAVA; }
+const SECTIONS_NUKKIT = [
+  ['Servidor', [['motd', 'Nome do servidor'], ['max-players', 'Máximo de jogadores', 'number'], ['server-port', 'Porta (UDP e TCP)', 'number'],
+    ['xbox-auth', 'Exigir conta Xbox', 'check']]],
+  ['Jogo', [['gamemode', 'Modo de jogo', choices(['0', '1', '2', '3'], MODES)], ['difficulty', 'Dificuldade', choices(['0', '1', '2', '3'], NUM)],
+    ['hardcore', 'Hardcore', 'check'], ['pvp', 'PvP', 'check'], ['allow-flight', 'Permitir voo', 'check'],
+    ['spawn-protection', 'Proteção do spawn (blocos)', 'number'], ['view-distance', 'Distância de visão', 'number']]],
+  ['Acesso', [['white-list', 'Lista de permissão', 'check']]]
+];
+function props(bedrock, engine) { return !bedrock ? SECTIONS_JAVA : engine === 'dragonfly' ? SECTIONS_BEDROCK : SECTIONS_NUKKIT; }
 
 class ServerPage {
   constructor(id, bedrock) {
@@ -69,7 +77,7 @@ class ServerPage {
     ui.installBox = el('div', { className: 'panel' },
       el('h2', { textContent: this.bedrock ? 'Instalar o servidor Bedrock' : 'Instalar o PaperMC' }),
       el('p', { className: 'muted', textContent: this.bedrock
-        ? 'Servidor Bedrock nativo (Dragonfly), já incluído no app. Aceita o jogo mais novo (NetherNet) e o antigo (RakNet). Não usa Java nem Geyser. Não é o servidor oficial da Mojang, que não roda em processadores de celular.'
+        ? 'Servidor Bedrock próprio, sem Geyser. Escolha o motor em Configurações: Nukkit (mais completo, usa Java) ou Dragonfly (leve, já incluído no app). Não é o servidor oficial da Mojang, que não roda em processadores de celular.'
         : 'Baixa o Java e o PaperMC. Em aparelhos antigos, prefira 1.20 ou 1.21.' }),
       el('div', { className: 'row' }, ui.version, ui.install));
 
@@ -204,7 +212,7 @@ class ServerPage {
 
   async loadPlugins() {
     const j = await api(this.base + 'plugins');
-    this.records(this.ui.plugins, j.plugins, this.bedrock ? 'O servidor Bedrock nativo não usa plugins.' : 'Nenhum plugin Paper instalado.',
+    this.records(this.ui.plugins, j.plugins, this.bedrock ? 'Nenhum plugin instalado.' : 'Nenhum plugin Paper instalado.',
       x => [this.deleter('plugins', x.name, () => this.loadPlugins())]);
   }
 
@@ -231,7 +239,14 @@ class ServerPage {
       return type === 'check' ? el('label', { className: 'switch' }, input, label) : el('label', null, label, input);
     };
     const out = [];
-    props(this.bedrock).forEach(([title, fields]) => {
+    if (this.bedrock) {
+      known.add('engine');
+      const sel = el('select', null, el('option', { value: 'nukkit', textContent: 'Nukkit: mais completo (experimental no Android)' }), el('option', { value: 'dragonfly', textContent: 'Dragonfly: leve e nativo' }));
+      sel.value = p.engine;
+      sel.dataset.key = 'engine';
+      out.push(el('h3', { textContent: 'Motor do servidor', style: 'grid-column:1/-1;margin:0' }), el('label', null, 'Motor (só troca com o servidor parado)', sel));
+    }
+    props(this.bedrock, p.engine).forEach(([title, fields]) => {
       out.push(el('h3', { textContent: title, style: 'grid-column:1/-1;margin:14px 0 0' }));
       fields.forEach(f => out.push(field(f)));
     });

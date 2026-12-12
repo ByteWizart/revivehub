@@ -1,0 +1,19 @@
+package tel.schich.libdatachannel;
+
+/**
+ * Substitui a detecção de arquitetura da libdatachannel-java, que não reconhece o Android
+ * ("Cannot identify the JVM's libc"). Carrega direto a biblioteca nativa empacotada no APK.
+ */
+public final class LibDataChannelArchDetect {
+    private static boolean done;
+
+    private LibDataChannelArchDetect() {}
+
+    public static synchronized void initialize() {
+        if (done) return;
+        String lib = System.getProperty("cellhost.dclib");
+        if (lib == null || lib.isEmpty()) throw new IllegalStateException("cellhost.dclib não definido");
+        System.load(lib);
+        done = true;
+    }
+}

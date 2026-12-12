@@ -27,6 +27,29 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      - name: Shim e biblioteca NetherNet para o Nukkit no Android (experimental)
+        continue-on-error: true
+        run: |
+          set -x
+          mkdir -p app/src/main/assets/bundle app/src/main/jniLibs/arm64-v8a /tmp/shim /tmp/dc
+          javac --release 17 -d /tmp/shim nukkit-shim/tel/schich/libdatachannel/LibDataChannelArchDetect.java
+          jar cf app/src/main/assets/bundle/nukkit-shim.jar -C /tmp/shim .
+          V=0.24.1.1
+          base=https://repo1.maven.org/maven2/tel/schich/libdatachannel-java-android/$V
+          cd /tmp/dc
+          f=""
+          for ext in aar jar; do
+            if curl -fsSL -o dc.$ext "$base/libdatachannel-java-android-$V.$ext"; then f=dc.$ext; break; fi
+          done
+          test -n "$f"
+          unzip -l "$f" | grep -iE '\.so|\.dll|\.dylib' || true
+          mkdir x && unzip -q "$f" -d x
+          find x -name '*.so' | grep -Ei 'arm64|aarch64' > list.txt || true
+          cat list.txt
+          main=$(grep -i 'java' list.txt | head -1 || true)
+          test -n "$main"
+          cp "$main" "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libdatachannel-java.so"
+          while read -r so; do cp -n "$so" "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/" || true; done < list.txt
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.7
