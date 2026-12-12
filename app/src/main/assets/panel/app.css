@@ -141,7 +141,7 @@ dialog pre{max-height:62vh;overflow:auto;white-space:pre-wrap;background:var(--b
 .address{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
 .address code{font-size:19px;font-weight:700}
 .console{background:var(--console);color:var(--console-ink);border-radius:10px;padding:12px;height:min(46vh,420px);overflow:auto;font:12px/1.5 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 10px}
-.console .err{color:#ff9d98}.console .warn{color:#f3c366}.console .host{color:#ff9a5c}
+.console,.console *{user-select:text;-webkit-user-select:text}.console>div{cursor:pointer}.console .err{color:#ff9d98}.console .warn{color:#f3c366}.console .host{color:#ff9a5c}
 .records>div{display:flex;gap:10px;align-items:center;padding:10px 12px;background:var(--surface);border:1px solid var(--line);border-radius:10px;margin-bottom:6px;flex-wrap:wrap}
 .records .grow{overflow-wrap:anywhere}
 .segmented{display:flex;gap:4px;background:var(--bg);padding:4px;border-radius:10px;margin-bottom:12px}

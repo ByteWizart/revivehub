@@ -93,6 +93,13 @@ class ServerPage {
     ui.cmd = el('input', { className: 'grow', placeholder: 'Comando (ex.: op NomeDoJogador)' });
     const form = el('form', { className: 'row', onsubmit: e => { e.preventDefault(); if (ui.cmd.value) this.call('command', { cmd: ui.cmd.value }); ui.cmd.value = ''; } },
       ui.cmd, el('button', { className: 'btn primary', textContent: 'Enviar' }));
+    const lines = (re) => [...ui.log.children].map(n => n.textContent).filter(t => !re || re.test(t)).join('\n');
+    ui.copyBar = el('div', { className: 'row' },
+      btn('Copiar tudo', '', () => copy(lines())),
+      btn('Copiar erros e avisos', '', () => copy(lines(/ERROR|SEVERE|WARN|Exception|Error|\tat /))),
+      btn('Limpar tela', '', () => ui.log.replaceChildren()),
+      el('span', { className: 'muted', textContent: 'Toque numa linha para copiar só ela.' }));
+    ui.log.onclick = e => { const n = e.target.closest('.console > div'); if (n && !getSelection().toString()) copy(n.textContent); };
     ui.players = el('div', { className: 'records' });
     ui.plugins = el('div', { className: 'records' });
     const jar = el('input', { type: 'file', accept: '.jar', multiple: true, hidden: true, onchange: async () => {
@@ -107,7 +114,7 @@ class ServerPage {
     ui.version2 = el('select', { hidden: this.bedrock });
 
     const panes = {
-      console: el('div', null, ui.log, form),
+      console: el('div', null, ui.log, ui.copyBar, form),
       players: el('div', null, ui.players),
       plugins: el('div', null, el('div', { className: 'row' }, btn('Enviar plugin .jar', 'primary', () => jar.click()), jar), ui.plugins),
       backups: el('div', null, el('div', { className: 'row' }, btn('Criar backup agora', 'primary', () => this.call('backup').then(() => setTimeout(() => this.loadBackups(), 3000)))), ui.backups),

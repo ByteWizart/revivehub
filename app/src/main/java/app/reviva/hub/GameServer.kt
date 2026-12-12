@@ -504,6 +504,7 @@ class GameServer(val edition: Edition) {
             saveProps(pr)
             if (nukkitShim) {
                 cmd.add("-Dcellhost.dclib=" + nat.path)
+                cmd.add("-Dcellhost.dcstubs=" + File(ctx.applicationInfo.nativeLibraryDir, "libcellhost_dcstubs.so").path)
                 cmd.add("-Djava.library.path=" + ctx.applicationInfo.nativeLibraryDir)
             } else {
                 addLog("[CellHost] NetherNet desligado: " + (if (broken) "falhou na última tentativa. " else "este APK não traz a biblioteca. ") +

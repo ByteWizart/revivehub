@@ -50,6 +50,18 @@ jobs:
           test -n "$main"
           cp "$main" "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libdatachannel-java.so"
           while read -r so; do cp -n "$so" "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/" || true; done < list.txt
+          # Stubs JNI: o Java do Nukkit (fork) declara nativos que a lib do upstream não exporta.
+          NJ=$(curl -fsSL https://api.github.com/repos/PetteriM1/NukkitPetteriM1Edition/releases/latest | jq -r '[.assets[]|select(.name|endswith(".jar"))][0].browser_download_url')
+          curl -fsSL -o nukkit.jar "$NJ"
+          unzip -l nukkit.jar | grep 'tel/schich/libdatachannel/' | awk '{print $4}' | grep '\.class$' | sed 's/\.class$//; s#/#.#g' > classes.txt || true
+          cat classes.txt
+          : > javap.txt
+          while read -r c; do javap -p -s -cp nukkit.jar "$c" >> javap.txt 2>/dev/null || true; done < classes.txt
+          grep -c native javap.txt || true
+          nm -D --defined-only "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libdatachannel-java.so" | grep Java_ > exports.txt || true
+          python3 "$GITHUB_WORKSPACE/nukkit-shim/gen_stubs.py" exports.txt stubs.c javap.txt
+          CC=$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang
+          $CC -shared -fPIC -O2 -o "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libcellhost_dcstubs.so" stubs.c
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.7
