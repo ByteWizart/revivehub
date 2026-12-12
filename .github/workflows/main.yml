@@ -22,7 +22,7 @@ jobs:
         run: |
           go mod tidy
           mkdir -p ../app/src/main/jniLibs/arm64-v8a
-          go build -trimpath -ldflags="-s -w" -o ../app/src/main/jniLibs/arm64-v8a/libdragonfly.so .
+          go build -trimpath -ldflags="-s -w -checklinkname=0" -o ../app/src/main/jniLibs/arm64-v8a/libdragonfly.so .
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
