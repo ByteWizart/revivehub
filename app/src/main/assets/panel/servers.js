@@ -4,18 +4,44 @@ const NUM = ['Pacífico', 'Fácil', 'Normal', 'Difícil'];
 const MODES = ['Sobrevivência', 'Criativo', 'Aventura', 'Espectador'];
 const choices = (values, labels) => values.map((v, i) => [v, labels[i]]);
 
-function props(bedrock) {
-  if (bedrock) {
-    return [['motd', 'Nome do servidor'], ['max-players', 'Máximo de jogadores', 'number'], ['server-port', 'Porta (TCP e UDP)', 'number'],
-      ['xbox-auth', 'Exigir conta Xbox', 'check']];
-  }
-  const common = [['motd', 'Nome do servidor'], ['max-players', 'Máximo de jogadores', 'number'], ['server-port', 'Porta TCP', 'number'],
-    ['difficulty', 'Dificuldade', choices(['peaceful', 'easy', 'normal', 'hard'], NUM)],
-    ['gamemode', 'Modo de jogo', choices(['survival', 'creative', 'adventure', 'spectator'], MODES)],
-    ['view-distance', 'Distância de visão', 'number'], ['spawn-protection', 'Proteção do spawn (blocos)', 'number'],
-    ['pvp', 'PvP', 'check'], ['hardcore', 'Hardcore', 'check'], ['allow-flight', 'Permitir voo', 'check'], ['white-list', 'Lista de permissão', 'check']];
-  return common.concat([['simulation-distance', 'Distância de simulação', 'number'], ['online-mode', 'Só contas originais', 'check'], ['enable-command-block', 'Blocos de comando', 'check']]);
-}
+const DIFFS_J = choices(['peaceful', 'easy', 'normal', 'hard'], NUM);
+const MODES_J = choices(['survival', 'creative', 'adventure', 'spectator'], MODES);
+const SECTIONS_BEDROCK = [
+  ['Servidor', [['motd', 'Nome do servidor'], ['max-players', 'Máximo de jogadores (0 = sem limite)', 'number'], ['server-port', 'Porta (TCP e UDP)', 'number'],
+    ['xbox-auth', 'Exigir conta Xbox', 'check']]],
+  ['Jogo', [['gamemode', 'Modo de jogo', choices(['0', '1', '2', '3'], MODES)], ['difficulty', 'Dificuldade', choices(['0', '1', '2', '3'], NUM)],
+    ['view-distance', 'Distância de visão máxima (blocos de 16)', 'number'], ['mute-emotes', 'Silenciar o chat de emotes', 'check'],
+    ['no-join-messages', 'Sem avisos de entrada e saída', 'check']]],
+  ['Acesso', [['white-list', 'Lista de permissão', 'check'], ['whitelist-names', 'Nomes permitidos (separe por vírgula)']]],
+  ['Dados', [['save-world', 'Salvar o mundo', 'check'], ['save-players', 'Salvar os dados dos jogadores', 'check'],
+    ['resources-required', 'Exigir pacote de recursos', 'check']]]
+];
+const SECTIONS_JAVA = [
+  ['Servidor', [['motd', 'Nome do servidor (MOTD)'], ['max-players', 'Máximo de jogadores', 'number'], ['server-ip', 'Endereço de escuta (vazio = todos)'],
+    ['server-port', 'Porta TCP', 'number'], ['online-mode', 'Só contas originais', 'check'], ['enforce-secure-profile', 'Exigir perfil seguro (chat assinado)', 'check'],
+    ['accepts-transfers', 'Aceitar transferências', 'check'], ['enable-status', 'Aparecer na lista de servidores', 'check'], ['hide-online-players', 'Esconder lista de jogadores', 'check'],
+    ['log-ips', 'Registrar IPs no log', 'check'], ['prevent-proxy-connections', 'Bloquear proxies', 'check']]],
+  ['Mundo', [['level-name', 'Nome da pasta do mundo'], ['level-seed', 'Semente (seed)'], ['level-type', 'Tipo de mundo'], ['generator-settings', 'Ajustes do gerador'],
+    ['generate-structures', 'Gerar estruturas', 'check'], ['allow-nether', 'Permitir o Nether', 'check'], ['max-world-size', 'Tamanho máximo do mundo', 'number'],
+    ['spawn-protection', 'Proteção do spawn (blocos)', 'number']]],
+  ['Jogo', [['gamemode', 'Modo de jogo', MODES_J], ['force-gamemode', 'Forçar o modo de jogo ao entrar', 'check'], ['difficulty', 'Dificuldade', DIFFS_J],
+    ['hardcore', 'Hardcore', 'check'], ['pvp', 'PvP', 'check'], ['allow-flight', 'Permitir voo', 'check'], ['spawn-monsters', 'Gerar monstros', 'check'],
+    ['enable-command-block', 'Blocos de comando', 'check'], ['player-idle-timeout', 'Expulsar após inatividade (min, 0 = nunca)', 'number'],
+    ['op-permission-level', 'Nível de permissão dos operadores (1 a 4)', 'number'], ['function-permission-level', 'Nível de permissão de funções (1 a 4)', 'number']]],
+  ['Desempenho', [['view-distance', 'Distância de visão', 'number'], ['simulation-distance', 'Distância de simulação', 'number'],
+    ['entity-broadcast-range-percentage', 'Alcance de entidades (%)', 'number'], ['max-tick-time', 'Tempo máx. de tick (ms, -1 = sem limite)', 'number'],
+    ['network-compression-threshold', 'Compressão de rede (bytes)', 'number'], ['sync-chunk-writes', 'Gravação síncrona de chunks', 'check'],
+    ['region-file-compression', 'Compressão dos arquivos de região'], ['pause-when-empty-seconds', 'Pausar sem jogadores (s)', 'number'],
+    ['max-chained-neighbor-updates', 'Atualizações encadeadas máx.', 'number'], ['use-native-transport', 'Transporte nativo (Linux)', 'check'], ['rate-limit', 'Limite de pacotes por segundo', 'number']]],
+  ['Acesso', [['white-list', 'Lista de permissão', 'check'], ['enforce-whitelist', 'Expulsar quem não está na lista', 'check']]],
+  ['Pacote de recursos', [['resource-pack', 'Link do pacote'], ['resource-pack-sha1', 'SHA-1 do pacote'], ['resource-pack-id', 'ID do pacote'],
+    ['resource-pack-prompt', 'Mensagem ao jogador'], ['require-resource-pack', 'Exigir o pacote', 'check'],
+    ['initial-enabled-packs', 'Pacotes de dados ativos'], ['initial-disabled-packs', 'Pacotes de dados desativados']]],
+  ['Consulta e RCON', [['enable-query', 'Ligar consulta (query)', 'check'], ['query.port', 'Porta da consulta', 'number'], ['enable-rcon', 'Ligar RCON', 'check'],
+    ['rcon.port', 'Porta do RCON', 'number'], ['rcon.password', 'Senha do RCON', 'password'], ['broadcast-console-to-ops', 'Mostrar console aos operadores', 'check'],
+    ['broadcast-rcon-to-ops', 'Mostrar RCON aos operadores', 'check'], ['enable-jmx-monitoring', 'Monitoramento JMX', 'check']]]
+];
+function props(bedrock) { return bedrock ? SECTIONS_BEDROCK : SECTIONS_JAVA; }
 
 class ServerPage {
   constructor(id, bedrock) {
@@ -191,16 +217,30 @@ class ServerPage {
 
   async loadProps() {
     const p = await api(this.base + 'props');
-    this.ui.props.replaceChildren(...props(this.bedrock).map(([key, label, type]) => {
+    const known = new Set();
+    const field = ([key, label, type]) => {
+      known.add(key);
+      const v = p[key] === undefined ? '' : p[key];
       let input;
       if (Array.isArray(type)) {
-        input = el('select', null, ...type.map(([v, t]) => el('option', { value: v, textContent: t })));
-        input.value = p[key];
-      } else if (type === 'check') input = el('input', { type: 'checkbox', checked: p[key] === 'true' });
-      else input = el('input', { type: type || 'text', value: p[key] });
+        input = el('select', null, ...type.map(([val, t]) => el('option', { value: val, textContent: t })));
+        input.value = v;
+      } else if (type === 'check') input = el('input', { type: 'checkbox', checked: v === 'true' });
+      else input = el('input', { type: type || 'text', value: v });
       input.dataset.key = key;
       return type === 'check' ? el('label', { className: 'switch' }, input, label) : el('label', null, label, input);
-    }));
+    };
+    const out = [];
+    props(this.bedrock).forEach(([title, fields]) => {
+      out.push(el('h3', { textContent: title, style: 'grid-column:1/-1;margin:14px 0 0' }));
+      fields.forEach(f => out.push(field(f)));
+    });
+    const extra = Object.keys(p).filter(k => !known.has(k)).sort();
+    if (extra.length) {
+      out.push(el('h3', { textContent: 'Outras propriedades', style: 'grid-column:1/-1;margin:14px 0 0' }));
+      extra.forEach(k => out.push(field([k, k])));
+    }
+    this.ui.props.replaceChildren(...out);
   }
 
   saveProps() {

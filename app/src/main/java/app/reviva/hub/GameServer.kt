@@ -283,14 +283,27 @@ class GameServer(val edition: Edition) {
 
     // ---------- configurações (server.properties) ----------
     private val defaults: LinkedHashMap<String, String> = if (isBedrock) linkedMapOf(
-        "motd" to "CellHost Bedrock", "max-players" to "10",
-        "server-port" to "19132", "xbox-auth" to "true"
+        "motd" to "CellHost Bedrock", "max-players" to "10", "server-port" to "19132", "xbox-auth" to "true",
+        "gamemode" to "0", "difficulty" to "1", "view-distance" to "12", "mute-emotes" to "false",
+        "no-join-messages" to "false", "white-list" to "false", "whitelist-names" to "",
+        "save-world" to "true", "save-players" to "true", "resources-required" to "false"
     ) else linkedMapOf(
         "motd" to "CellHost Server", "max-players" to "10", "view-distance" to "6",
         "simulation-distance" to "4", "server-port" to "25565", "difficulty" to "easy",
         "gamemode" to "survival", "pvp" to "true", "hardcore" to "false",
         "allow-flight" to "false", "spawn-protection" to "16",
         "enable-command-block" to "false", "online-mode" to "true", "white-list" to "false"
+    )
+
+    /** Chaves do Java que o painel mostra e que o usuário pode mudar (além das do arquivo). */
+    private val keyRe = Regex("^[a-z0-9.-]{1,60}$")
+    private val boolKeys = setOf(
+        "online-mode", "xbox-auth", "white-list", "pvp", "hardcore", "allow-flight", "enable-command-block",
+        "mute-emotes", "no-join-messages", "save-world", "save-players", "resources-required",
+        "enforce-secure-profile", "accepts-transfers", "enable-status", "hide-online-players", "log-ips",
+        "prevent-proxy-connections", "generate-structures", "allow-nether", "force-gamemode", "spawn-monsters",
+        "sync-chunk-writes", "use-native-transport", "enforce-whitelist", "require-resource-pack",
+        "enable-query", "enable-rcon", "broadcast-console-to-ops", "broadcast-rcon-to-ops", "enable-jmx-monitoring"
     )
 
     private fun loadProps(): Properties {
@@ -316,26 +329,33 @@ class GameServer(val edition: Edition) {
         val p = loadProps()
         val o = JSONObject()
         for ((k, v) in defaults) o.put(k, p.getProperty(k, v))
+        if (!isBedrock) for (k in p.stringPropertyNames()) if (!o.has(k)) o.put(k, p.getProperty(k))
         return o
     }
 
     private fun valid(k: String, v: String): Boolean = when (k) {
-        "max-players" -> (v.toIntOrNull() ?: -1) in 1..200
+        "max-players" -> (v.toIntOrNull() ?: -1) in (if (isBedrock) 0 else 1)..1000
         "view-distance" -> (v.toIntOrNull() ?: -1) in 2..32
         "simulation-distance" -> (v.toIntOrNull() ?: -1) in 2..32
         "server-port" -> (v.toIntOrNull() ?: -1) in 1024..65535
-        "spawn-protection" -> (v.toIntOrNull() ?: -1) in 0..64
+        "query.port", "rcon.port" -> (v.toIntOrNull() ?: -1) in 1..65535
+        "spawn-protection", "player-idle-timeout", "rate-limit", "pause-when-empty-seconds" -> (v.toIntOrNull() ?: -1) >= 0
+        "op-permission-level", "function-permission-level" -> (v.toIntOrNull() ?: 0) in 1..4
         "difficulty" -> v in if (isBedrock) listOf("0", "1", "2", "3") else listOf("peaceful", "easy", "normal", "hard")
         "gamemode" -> v in if (isBedrock) listOf("0", "1", "2", "3") else listOf("survival", "creative", "adventure", "spectator")
-        "online-mode", "xbox-auth", "white-list", "pvp", "hardcore", "allow-flight", "enable-command-block" -> v == "true" || v == "false"
-        else -> v.length <= 100
+        in boolKeys -> v == "true" || v == "false"
+        else -> v.length <= 2000
     }
 
     fun setProps(o: JSONObject) {
         val p = loadProps()
-        for (k in defaults.keys) {
-            if (!o.has(k)) continue
+        val ks = o.keys()
+        while (ks.hasNext()) {
+            val k = ks.next()
+            if (!defaults.containsKey(k) && (isBedrock || !keyRe.matches(k))) continue
             val v = o.get(k).toString().replace("\n", " ").replace("\r", " ").trim()
+            // Chave que ainda não existe e veio vazia: deixa como está (o padrão do servidor vale).
+            if (!defaults.containsKey(k) && v.isEmpty() && p.getProperty(k) == null) continue
             if (valid(k, v)) p.setProperty(k, v)
         }
         saveProps(p)
@@ -481,6 +501,9 @@ class GameServer(val edition: Edition) {
         val cfg = HubConfig(ctx)
         val cores = if (cfg.mode == "eco") maxOf(1, cfg.cores / 2) else cfg.cores
         val port = port()
+        File(dir, "whitelist.txt").writeText(
+            p.getProperty("whitelist-names", "").split(',', ';', '\n').map { it.trim() }.filter { it.isNotEmpty() }.joinToString("\n")
+        )
         val cmd = listOf(
             bin.path, "-dir", dir.path, "-port", port.toString(),
             "-nethernet-udp", (port + 1000).toString(),
@@ -488,6 +511,15 @@ class GameServer(val edition: Edition) {
             "-max", p.getProperty("max-players", "10"),
             "-auth=" + p.getProperty("xbox-auth", "true"),
             "-raknet=true",
+            "-gamemode", p.getProperty("gamemode", "0"),
+            "-difficulty", p.getProperty("difficulty", "1"),
+            "-view", p.getProperty("view-distance", "12"),
+            "-whitelist=" + p.getProperty("white-list", "false"),
+            "-save-world=" + p.getProperty("save-world", "true"),
+            "-save-players=" + p.getProperty("save-players", "true"),
+            "-no-join-msgs=" + p.getProperty("no-join-messages", "false"),
+            "-mute-emotes=" + p.getProperty("mute-emotes", "false"),
+            "-resources-required=" + p.getProperty("resources-required", "false"),
             "-android=" + (Build.VERSION.RELEASE.substringBefore('.').toIntOrNull() ?: 0)
         )
         val tmp = File(ctx.cacheDir, "mc-tmp")

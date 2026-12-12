@@ -11,14 +11,37 @@ import (
 	"net"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/df-mc/dragonfly/server"
 	"github.com/df-mc/dragonfly/server/player/chat"
+	"github.com/df-mc/dragonfly/server/world"
 	"github.com/sandertv/go-raknet"
 	"github.com/sandertv/gophertunnel/minecraft"
+	"github.com/sandertv/gophertunnel/minecraft/protocol/login"
 	"github.com/wlynxg/anet"
 )
+
+// whitelist deixa entrar só os nomes de whitelist.txt (um por linha), quando ligada.
+type whitelist struct {
+	mu   sync.RWMutex
+	on   bool
+	path string
+}
+
+func (w *whitelist) Allow(_ net.Addr, d login.IdentityData, _ login.ClientData) (string, bool) {
+	if !w.on {
+		return "", true
+	}
+	data, _ := os.ReadFile(w.path)
+	for _, l := range strings.Split(string(data), "\n") {
+		if strings.EqualFold(strings.TrimSpace(l), d.DisplayName) {
+			return "", true
+		}
+	}
+	return "Você não está na lista de permissão deste servidor.", false
+}
 
 // rakNet é o transporte RakNet (jogo antigo). O minecraft.RakNet{} vazio não tem log e quebra,
 // então este usa o log do servidor.
@@ -44,6 +67,15 @@ func main() {
 	max := flag.Int("max", 20, "máximo de jogadores (0 = sem limite)")
 	raknet := flag.Bool("raknet", true, "aceitar também clientes RakNet (versões antigas)")
 	dir := flag.String("dir", ".", "pasta de dados")
+	gamemode := flag.Int("gamemode", 0, "modo de jogo: 0 sobrevivência, 1 criativo, 2 aventura, 3 espectador")
+	difficulty := flag.Int("difficulty", 1, "dificuldade: 0 pacífico, 1 fácil, 2 normal, 3 difícil")
+	view := flag.Int("view", 12, "distância de visão máxima dos jogadores (chunks)")
+	wl := flag.Bool("whitelist", false, "só entra quem está em whitelist.txt")
+	saveWorld := flag.Bool("save-world", true, "salvar o mundo em disco")
+	savePlayers := flag.Bool("save-players", true, "salvar os dados dos jogadores")
+	quiet := flag.Bool("no-join-msgs", false, "sem mensagens de entrada e saída")
+	muteEmotes := flag.Bool("mute-emotes", false, "silenciar o chat de emotes")
+	resRequired := flag.Bool("resources-required", false, "exigir o pacote de recursos")
 	android := flag.Uint("android", 0, "versão do Android (ex.: 14); evita o bloqueio de netlink do Android 11+")
 	flag.Parse()
 
@@ -78,14 +110,19 @@ func main() {
 	uc.Server.Name = *name
 	uc.Server.AuthEnabled = *auth
 	uc.Players.MaxCount = *max
-	uc.Players.MaximumChunkRadius = 12
-	uc.Resources.Required = false
+	uc.Players.MaximumChunkRadius = *view
+	uc.Players.SaveData = *savePlayers
+	uc.World.SaveData = *saveWorld
+	uc.Server.DisableJoinQuitMessages = *quiet
+	uc.Server.MuteEmoteChat = *muteEmotes
+	uc.Resources.Required = *resRequired
 
 	conf, err := uc.Config(log)
 	if err != nil {
 		fmt.Println("erro de configuração:", err)
 		os.Exit(1)
 	}
+	conf.Allower = &whitelist{on: *wl, path: "whitelist.txt"}
 	if *raknet {
 		addr := fmt.Sprintf(":%d", *port)
 		conf.Listeners = append(conf.Listeners, func(c server.Config) (server.Listener, error) {
@@ -94,6 +131,12 @@ func main() {
 	}
 
 	srv := conf.New()
+	if gm, ok := world.GameModeByID(*gamemode); ok {
+		srv.World().SetDefaultGameMode(gm)
+	}
+	if df, ok := world.DifficultyByID(*difficulty); ok {
+		srv.World().SetDifficulty(df)
+	}
 	srv.CloseOnProgramEnd()
 	srv.Listen()
 
