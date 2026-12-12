@@ -1,6 +1,7 @@
 package app.reviva.hub
 
 import android.content.Context
+import android.os.Build
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -486,7 +487,8 @@ class GameServer(val edition: Edition) {
             "-name", p.getProperty("motd", "CellHost Bedrock"),
             "-max", p.getProperty("max-players", "10"),
             "-auth=" + p.getProperty("xbox-auth", "true"),
-            "-raknet=true"
+            "-raknet=true",
+            "-android=" + (Build.VERSION.RELEASE.substringBefore('.').toIntOrNull() ?: 0)
         )
         val tmp = File(ctx.cacheDir, "mc-tmp")
         tmp.mkdirs()

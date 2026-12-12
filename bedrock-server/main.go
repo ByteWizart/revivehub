@@ -15,8 +15,26 @@ import (
 
 	"github.com/df-mc/dragonfly/server"
 	"github.com/df-mc/dragonfly/server/player/chat"
+	"github.com/sandertv/go-raknet"
 	"github.com/sandertv/gophertunnel/minecraft"
+	"github.com/wlynxg/anet"
 )
+
+// rakNet é o transporte RakNet (jogo antigo). O minecraft.RakNet{} vazio não tem log e quebra,
+// então este usa o log do servidor.
+type rakNet struct{ l *slog.Logger }
+
+func (r rakNet) DialContext(ctx context.Context, address string) (net.Conn, error) {
+	return raknet.Dialer{ErrorLog: r.l}.DialContext(ctx, address)
+}
+
+func (r rakNet) PingContext(ctx context.Context, address string) ([]byte, error) {
+	return raknet.Dialer{ErrorLog: r.l}.PingContext(ctx, address)
+}
+
+func (r rakNet) Listen(address string) (minecraft.NetworkListener, error) {
+	return raknet.ListenConfig{ErrorLog: r.l.With("net origin", "raknet")}.Listen(address)
+}
 
 func main() {
 	port := flag.Int("port", 19132, "porta TCP (sinalização NetherNet) e UDP (RakNet)")
@@ -26,7 +44,11 @@ func main() {
 	max := flag.Int("max", 20, "máximo de jogadores (0 = sem limite)")
 	raknet := flag.Bool("raknet", true, "aceitar também clientes RakNet (versões antigas)")
 	dir := flag.String("dir", ".", "pasta de dados")
+	android := flag.Uint("android", 0, "versão do Android (ex.: 14); evita o bloqueio de netlink do Android 11+")
 	flag.Parse()
+
+	// Android 11+ bloqueia a listagem de interfaces por netlink; o anet usa outro caminho.
+	anet.SetAndroidVersion(*android)
 
 	// Android não tem /etc/resolv.conf: usa DNS público explícito.
 	net.DefaultResolver = &net.Resolver{
@@ -67,7 +89,7 @@ func main() {
 	if *raknet {
 		addr := fmt.Sprintf(":%d", *port)
 		conf.Listeners = append(conf.Listeners, func(c server.Config) (server.Listener, error) {
-			return server.ListenNetwork(c, minecraft.RakNet{}, addr)
+			return server.ListenNetwork(c, rakNet{l: log}, addr)
 		})
 	}
 

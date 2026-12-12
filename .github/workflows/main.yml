@@ -17,7 +17,7 @@ jobs:
         working-directory: bedrock-server
         env:
           CGO_ENABLED: '0'
-          GOOS: linux
+          GOOS: android
           GOARCH: arm64
         run: |
           go mod tidy
