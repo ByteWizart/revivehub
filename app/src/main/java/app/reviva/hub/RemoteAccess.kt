@@ -13,7 +13,8 @@ import java.util.regex.Pattern
  * Acesso de fora da rede com uma alavanca só, sem conta e sem abrir porta no roteador:
  * túneis SSH reversos gratuitos (Pinggy, porta 443). Funciona atrás de CGNAT, 4G e Wi-Fi de operadora.
  * - O painel sai por um link https.
- * - O servidor Minecraft sai por um endereço público (TCP).
+ * - O servidor Minecraft sai por bore.pub (porta TCP pública, sem conta; tenta manter a mesma porta).
+ *   Se o bore.pub estiver fora do ar, cai para o túnel TCP da Pinggy.
  * Os endereços do plano gratuito mudam a cada reconexão (cerca de uma vez por hora).
  */
 object RemoteAccess {
@@ -56,6 +57,7 @@ object RemoteAccess {
         wantRun.set(false)
         try { webSession?.disconnect() } catch (_: Exception) {}
         try { mcSession?.disconnect() } catch (_: Exception) {}
+        try { bore?.close() } catch (_: Exception) {}
         webSession = null
         mcSession = null
         worker?.interrupt()
@@ -128,6 +130,9 @@ object RemoteAccess {
         }
     }
 
+    @Volatile private var bore: Bore? = null
+    private val borePrefs get() = appCtx.getSharedPreferences("remote", Context.MODE_PRIVATE)
+
     private fun runMcLoop() {
         while (alive() && !Thread.currentThread().isInterrupted) {
             if (!Mc.active) {
@@ -135,6 +140,35 @@ object RemoteAccess {
                 try { Thread.sleep(2000) } catch (_: InterruptedException) { break }
                 continue
             }
+            // 1) bore.pub: gratuito, sem conta, e tenta manter a mesma porta de antes.
+            var viaBore = false
+            try {
+                val b = Bore("bore.pub", Mc.port())
+                bore = b
+                val last = borePrefs.getInt("borePort", 0)
+                val port = try { b.connect(last) } catch (e: Exception) {
+                    if (last == 0) throw e
+                    b.close()
+                    val b2 = Bore("bore.pub", Mc.port()); bore = b2
+                    b2.connect(0).also { borePrefs.edit().putInt("borePort", it).apply() }
+                }
+                borePrefs.edit().putInt("borePort", port).apply()
+                publicMcAddr = "bore.pub:$port"
+                viaBore = true
+                bore?.run()
+            } catch (_: InterruptedException) {
+                break
+            } catch (_: Exception) {
+            } finally {
+                try { bore?.close() } catch (_: Exception) {}
+                bore = null
+                if (viaBore) publicMcAddr = null
+            }
+            if (viaBore) {
+                if (alive()) try { Thread.sleep(2000) } catch (_: InterruptedException) { break }
+                continue
+            }
+            // 2) Se o bore.pub estiver fora do ar, usa o túnel TCP da Pinggy (também sem conta).
             try {
                 val session = open("tcp")
                 mcSession = session
@@ -144,20 +178,16 @@ object RemoteAccess {
                 val ins = ch.inputStream
                 ch.connect(10_000)
                 val addr = waitForRegex(ins, hostPortRe, 12_000)
-                if (addr != null) {
-                    publicMcAddr = addr
-                }
-                // Reconecta se o servidor parou.
+                if (addr != null) publicMcAddr = addr
                 while (alive() && session.isConnected && Mc.active) Thread.sleep(1500)
             } catch (_: InterruptedException) {
                 break
             } catch (_: Exception) {
-                publicMcAddr = null
-                    } finally {
+            } finally {
                 try { mcSession?.disconnect() } catch (_: Exception) {}
                 mcSession = null
                 publicMcAddr = null
-                    }
+            }
             if (alive()) try { Thread.sleep(4000) } catch (_: InterruptedException) { break }
         }
     }
