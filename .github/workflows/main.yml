@@ -9,67 +9,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version: '1.26'
-          cache: false
-      - name: Compilar o servidor Bedrock (Go puro, arm64) e embutir no APK
-        working-directory: bedrock-server
-        env:
-          CGO_ENABLED: '0'
-          GOOS: android
-          GOARCH: arm64
-        run: |
-          go mod tidy
-          mkdir -p ../app/src/main/jniLibs/arm64-v8a
-          go build -trimpath -ldflags="-s -w -checklinkname=0" -o ../app/src/main/jniLibs/arm64-v8a/libdragonfly.so .
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
-      - name: Shim e biblioteca NetherNet para o Nukkit no Android (experimental)
-        continue-on-error: true
-        run: |
-          set -x
-          mkdir -p app/src/main/assets/bundle app/src/main/jniLibs/arm64-v8a /tmp/shim /tmp/dc
-          javac --release 17 -d /tmp/shim nukkit-shim/tel/schich/libdatachannel/LibDataChannelArchDetect.java
-          jar cf app/src/main/assets/bundle/nukkit-shim.jar -C /tmp/shim .
-          V=0.24.1.1
-          base=https://repo1.maven.org/maven2/tel/schich/libdatachannel-java-android/$V
-          cd /tmp/dc
-          f=""
-          for ext in aar jar; do
-            if curl -fsSL -o dc.$ext "$base/libdatachannel-java-android-$V.$ext"; then f=dc.$ext; break; fi
-          done
-          test -n "$f"
-          unzip -l "$f" | grep -iE '\.so|\.dll|\.dylib' || true
-          mkdir x && unzip -q "$f" -d x
-          find x -name '*.so' | grep -Ei 'arm64|aarch64' > list.txt || true
-          cat list.txt
-          main=$(grep -i 'java' list.txt | head -1 || true)
-          test -n "$main"
-          cp "$main" "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libdatachannel-java.so"
-          while read -r so; do cp -n "$so" "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/" || true; done < list.txt
-          # Stubs JNI: o Java do Nukkit (fork) declara nativos que a lib do upstream não exporta.
-          NJ=$(curl -fsSL https://api.github.com/repos/PetteriM1/NukkitPetteriM1Edition/releases/latest | jq -r '[.assets[]|select(.name|endswith(".jar"))][0].browser_download_url')
-          curl -fsSL -o nukkit.jar "$NJ"
-          unzip -l nukkit.jar | grep 'tel/schich/libdatachannel/' | awk '{print $4}' | grep '\.class$' | sed 's/\.class$//; s#/#.#g' > classes.txt || true
-          cat classes.txt
-          : > javap.txt
-          while read -r c; do javap -p -s -cp nukkit.jar "$c" >> javap.txt 2>/dev/null || true; done < classes.txt
-          grep -c native javap.txt || true
-          nm -D --defined-only "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libdatachannel-java.so" | grep Java_ > exports.txt || true
-          python3 "$GITHUB_WORKSPACE/nukkit-shim/gen_stubs.py" exports.txt stubs.c javap.txt
-          CC=$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang
-          $CC -shared -fPIC -O2 -o "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libcellhost_dcstubs.so" stubs.c
-          # Se faltam os nativos centrais (IceUdpMuxListener), o NetherNet do Nukkit não funcionaria de verdade:
-          # não embute nada, e o app liga o Nukkit só com RakNet, sem fingir que o NetherNet está ativo.
-          if grep -q 'IceUdpMuxListener_openNative' stubs.c; then
-            echo "::warning::A biblioteca Android do upstream não tem o IceUdpMuxListener do fork. NetherNet do Nukkit desativado."
-            rm -f "$GITHUB_WORKSPACE/app/src/main/assets/bundle/nukkit-shim.jar" \
-                  "$GITHUB_WORKSPACE"/app/src/main/jniLibs/arm64-v8a/libdatachannel-java.so \
-                  "$GITHUB_WORKSPACE"/app/src/main/jniLibs/arm64-v8a/libcellhost_dcstubs.so
-          fi
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.7
@@ -78,7 +21,6 @@ jobs:
         run: |
           unzip -l app/build/outputs/apk/debug/*.apk | grep -E 'lib/.*\.so'
           unzip -l app/build/outputs/apk/debug/*.apk | grep 'lib/arm64-v8a/libc++_shared.so'
-          unzip -l app/build/outputs/apk/debug/*.apk | grep 'lib/arm64-v8a/libdragonfly.so'
       - uses: actions/upload-artifact@v4
         with:
           name: reviva-hub-debug

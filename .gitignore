@@ -8,5 +8,4 @@ local.properties
 .idea/
 debug.keystore
 app/src/main/jniLibs/
-bedrock-server/libdragonfly.so
 app/src/main/assets/bundle/

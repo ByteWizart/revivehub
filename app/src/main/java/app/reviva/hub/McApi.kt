@@ -3,7 +3,7 @@ package app.reviva.hub
 import org.json.JSONArray
 import org.json.JSONObject
 
-// Rotas /api/mc/* (Java) e /api/bedrock/* do painel web.
+// Rotas /api/mc/* do painel web (servidor Minecraft Java).
 object McApi {
     private fun err(m: String) = JSONObject().put("erro", m)
     private fun ok() = JSONObject().put("ok", true)
@@ -24,6 +24,10 @@ object McApi {
                 "log" -> Pair(200, s.logAfter((params["after"]?.firstOrNull() ?: "0").toLongOrNull() ?: 0L))
                 "props" -> Pair(200, s.props())
                 "plugins" -> Pair(200, JSONObject().put("plugins", s.plugins()))
+                "plugins/search" -> Pair(200, JSONObject().put("results", s.searchPlugins(params["q"]?.firstOrNull() ?: "")))
+                "settings" -> Pair(200, s.settings())
+                "config/files" -> Pair(200, JSONObject().put("files", s.configFiles()))
+                "config/read" -> Pair(200, JSONObject().put("text", s.readConfig(params["path"]?.firstOrNull() ?: "")))
                 "backups" -> Pair(200, JSONObject().put("backups", s.backups()))
                 else -> Pair(404, err("não encontrado"))
             }
@@ -33,7 +37,7 @@ object McApi {
         return when (action) {
             "install" -> {
                 val v = b.optString("version")
-                if (s.edition == Edition.JAVA && !Regex("[0-9]+(\\.[0-9]+)*").matches(v)) Pair(400, err("versão inválida"))
+                if (!Regex("[0-9]+(\\.[0-9]+)*").matches(v)) Pair(400, err("versão inválida"))
                 else { s.install(v); Pair(200, ok()) }
             }
             "eula" -> { if (b.optBoolean("accept")) s.acceptEula(); Pair(200, ok()) }
@@ -43,6 +47,10 @@ object McApi {
             "repair" -> { s.repair(); Pair(200, ok()) }
             "backup" -> { s.backupAsync(); Pair(200, ok()) }
             "backups/delete" -> if (s.deleteBackup(b.optString("name"))) Pair(200, ok()) else Pair(400, err("não foi possível excluir o backup"))
+            "plugins/install" -> Pair(200, ok().put("name", s.installPlugin(b.optString("id"))))
+            "plugins/toggle" -> if (s.setPluginEnabled(b.optString("name"), b.optBoolean("enabled"))) Pair(200, ok()) else Pair(400, err("não foi possível alterar o plugin"))
+            "config/write" -> { s.writeConfig(b.optString("path"), b.optString("text")); Pair(200, ok()) }
+            "settings" -> { s.setSettings(b); Pair(200, s.settings()) }
             "plugins/delete" -> if (s.deletePlugin(b.optString("name"))) Pair(200, ok()) else Pair(400, err("não foi possível excluir o plugin"))
             "command" -> {
                 val c = b.optString("cmd").trim()

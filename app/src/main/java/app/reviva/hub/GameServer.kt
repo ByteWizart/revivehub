@@ -1,12 +1,12 @@
 package app.reviva.hub
 
 import android.content.Context
-import android.os.Build
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.ArrayDeque
 import java.util.Date
@@ -17,26 +17,11 @@ import java.util.zip.ZipOutputStream
 
 enum class McState { NOT_INSTALLED, INSTALLING, STOPPED, STARTING, RUNNING, STOPPING, ERROR }
 
-enum class Edition(val folder: String, val title: String, val defaultPort: Int) {
-    JAVA("minecraft", "Paper", 25565),
-    BEDROCK("bedrock", "Bedrock", 19132)
-}
-
-/** Edição Java: PaperMC. */
-val Mc = GameServer(Edition.JAVA)
-/** Edição Bedrock nativa: Dragonfly (Go) com NetherNet e RakNet, sem Java e sem Geyser. */
-val Bedrock = GameServer(Edition.BEDROCK)
-
-/** Garante que só uma das edições rode por vez, mesmo com dois pedidos ao mesmo tempo. */
-private val startLock = Any()
+/** Servidor de Minecraft Java (PaperMC). */
+val Mc = GameServer()
 
 /** Um servidor de Minecraft como processo filho, usando os limites de recursos do hub. */
-class GameServer(val edition: Edition) {
-    private val isBedrock = edition == Edition.BEDROCK
-    /** Motor do Bedrock: "dragonfly" (nativo, aceita o jogo atual) ou "nukkit" (mais completo, mas sem NetherNet no Android). */
-    private fun engine(): String = if (!isBedrock) "" else prefs.getString("engine", "dragonfly") ?: "dragonfly"
-    private fun dragon() = isBedrock && engine() == "dragonfly"
-    private fun nukkit() = isBedrock && engine() != "dragonfly"
+class GameServer {
     private lateinit var ctx: Context
     @Volatile var state = McState.NOT_INSTALLED
     @Volatile var message = ""
@@ -45,41 +30,34 @@ class GameServer(val edition: Edition) {
     @Volatile private var proc: Process? = null
     @Volatile private var wantRun = false
     @Volatile private var heatPaused = false
+    @Volatile private var lastBackupAt = 0L
+    private val startLock = Any()
     private val players = LinkedHashSet<String>()
     private val log = ArrayDeque<Pair<Long, String>>()
     private var seq = 0L
     private val lock = Any()
-    private val joinRe =
-        Regex("(\\S+) joined the game")
-    private val joinNk = Regex("([^\\]\\[:]+?)\\s*\\[/[^\\]]*] logged in")
-    private val leftNk = Regex("([^\\]\\[:]+?)\\s*\\[/[^\\]]*] logged out")
-    private val leftRe =
-        Regex("(\\S+) left the game")
+    private val joinRe = Regex("(\\S+) joined the game")
+    private val leftRe = Regex("(\\S+) left the game")
     private val ansiRe = Regex("\u001B\\[[0-9;?]*[A-Za-z]|\u001B\\][^\u0007]*\u0007|§.")
 
-    private val dir get() = File(ctx.filesDir, edition.folder)
-    private val prefs get() = ctx.getSharedPreferences(if (isBedrock) "bedrock" else "mc", Context.MODE_PRIVATE)
+    private val dir get() = File(ctx.filesDir, "minecraft")
+    private val prefs get() = ctx.getSharedPreferences("mc", Context.MODE_PRIVATE)
 
     fun setup(c: Context) {
         ctx = c.applicationContext
         if (state == McState.NOT_INSTALLED && installedVersion() != null) state = McState.STOPPED
+        Thread({ scheduler() }, "CellHost-McScheduler").apply { isDaemon = true; start() }
     }
 
-    /** Binário nativo do servidor Bedrock, empacotado no APK. */
-    private fun bedrockBin(): File = File(ctx.applicationInfo.nativeLibraryDir, "libdragonfly.so")
-
     fun installedVersion(): String? =
-        if (dragon()) (if (bedrockBin().exists()) "Dragonfly" else null)
-        else if (File(dir, "server.jar").exists()) prefs.getString("version", null) else null
+        if (File(dir, "server.jar").exists()) prefs.getString("version", null) else null
 
     fun eulaAccepted(): Boolean {
-        if (isBedrock) return true
         val f = File(dir, "eula.txt")
         return f.exists() && f.readText().contains("eula=true")
     }
 
     fun acceptEula() {
-        if (isBedrock) return
         dir.mkdirs()
         File(dir, "eula.txt").writeText("eula=true\n")
     }
@@ -139,18 +117,16 @@ class GameServer(val edition: Edition) {
             .put("version", installedVersion() ?: "")
             .put("players", JSONArray(pl))
             .put("eula", eulaAccepted())
-            .put("edition", edition.name)
-            .put("engine", engine())
             .put("port", port())
             .put("restartNeeded", restartNeeded)
             .put("startedAt", startedAt)
             .put("ramMb", cfg.ramMb)
             .put("cores", cfg.cores)
             .put("ip", SystemStats.localIp())
-            .put("remoteAddr", if (RemoteAccess.publicMcEdition == edition) RemoteAccess.publicMcAddr ?: "" else "")
+            .put("remoteAddr", RemoteAccess.publicMcAddr ?: "")
     }
 
-    fun port(): Int = loadProps().getProperty("server-port")?.toIntOrNull() ?: edition.defaultPort
+    fun port(): Int = loadProps().getProperty("server-port")?.toIntOrNull() ?: 25565
 
     // ---------- instalação ----------
     private fun supported(v: String): Boolean {
@@ -160,8 +136,6 @@ class GameServer(val edition: Edition) {
     }
 
     fun versions(): List<String> {
-        if (dragon()) return listOf("Dragonfly")
-        if (nukkit()) return listOf(bedrockRelease().first)
         val bundled = Bundle.list(ctx, "paper-", ".jar").map { it.removePrefix("paper-").removeSuffix(".jar") }
         val g = try {
             JSONObject(Net.getJson("https://fill.papermc.io/v3/projects/paper")).getJSONObject("versions")
@@ -180,31 +154,7 @@ class GameServer(val edition: Edition) {
         return (bundled + (if (stable.isNotEmpty()) stable else sup)).distinct()
     }
 
-    /** (nome da versão, link do .jar) do release mais recente do Nukkit PM1E. */
-    private fun bedrockRelease(): Pair<String, String> {
-        val r = JSONObject(Net.getJson("https://api.github.com/repos/PetteriM1/NukkitPetteriM1Edition/releases/latest"))
-        val assets = r.getJSONArray("assets")
-        for (i in 0 until assets.length()) {
-            val a = assets.getJSONObject(i)
-            if (a.getString("name").endsWith(".jar", ignoreCase = true)) {
-                val title = r.optString("name").ifEmpty { r.getString("tag_name") }
-                return Pair(title.removePrefix("Nukkit PM1E ").take(40), a.getString("browser_download_url"))
-            }
-        }
-        throw Exception("o release mais recente do servidor Bedrock não tem um .jar")
-    }
-
-    private fun javaMajor(version: String) = if (isBedrock) 21 else JavaRuntime.majorFor(version)
-
     fun install(version: String, forceJava: Boolean = false) {
-        if (dragon()) {
-            // O servidor Bedrock já vem dentro do app: não precisa baixar nada nem instalar Java.
-            if (!bedrockBin().exists()) { message = "Este APK não traz o servidor Bedrock (arm64)."; return }
-            writeDefaultProps()
-            message = ""
-            state = McState.STOPPED
-            return
-        }
         synchronized(this) {
             if (state != McState.NOT_INSTALLED && state != McState.STOPPED && state != McState.ERROR) return
             if (proc != null) return
@@ -214,36 +164,27 @@ class GameServer(val edition: Edition) {
         Thread {
             try {
                 if (ctx.filesDir.usableSpace < 450L * 1024 * 1024) throw Exception("pouco espaço livre: são necessários uns 450 MB")
-                JavaRuntime.install(ctx, javaMajor(version), forceJava) { message = it }
+                JavaRuntime.install(ctx, JavaRuntime.majorFor(version), forceJava) { message = it }
                 dir.mkdirs()
-                val label: String
-                if (nukkit()) {
-                    message = "Procurando o servidor Bedrock..."
-                    val rel = bedrockRelease()
-                    label = rel.first
-                    Net.download(rel.second, File(dir, "server.jar"), null) { d, t -> message = "Baixando o servidor: " + Net.pct(d, t) }
-                } else {
-                    if (!Bundle.copy(ctx, "paper-" + version + ".jar", File(dir, "server.jar"))) {
-                        message = "Procurando o Paper " + version + "..."
-                        val build = paperBuild(version)
-                        Net.download(build.first, File(dir, "server.jar"), build.second) { d, t -> message = "Baixando o servidor: " + Net.pct(d, t) }
-                    }
-                    label = version
+                if (!Bundle.copy(ctx, "paper-$version.jar", File(dir, "server.jar"))) {
+                    message = "Procurando o Paper $version..."
+                    val build = paperBuild(version)
+                    Net.download(build.first, File(dir, "server.jar"), build.second) { d, t -> message = "Baixando o servidor: " + Net.pct(d, t) }
                 }
-                prefs.edit().putString("version", label).apply()
+                prefs.edit().putString("version", version).apply()
                 writeDefaultProps()
                 message = ""
                 state = McState.STOPPED
             } catch (e: Exception) {
                 message = "Falha na instalação: " + (e.message ?: e.javaClass.simpleName)
-                addLog("[CellHost] " + message)
+                addLog("[CellHost] $message")
                 state = if (installedVersion() != null) McState.STOPPED else McState.NOT_INSTALLED
             }
         }.start()
     }
 
     private fun paperBuild(version: String): Pair<String, String?> {
-        val builds = JSONArray(Net.getJson("https://fill.papermc.io/v3/projects/paper/versions/" + version + "/builds"))
+        val builds = JSONArray(Net.getJson("https://fill.papermc.io/v3/projects/paper/versions/$version/builds"))
         var fallback: Pair<String, String?>? = null
         for (i in 0 until builds.length()) {
             val b = builds.getJSONObject(i)
@@ -254,7 +195,7 @@ class GameServer(val edition: Edition) {
             if (ch == "STABLE" || ch == "RECOMMENDED") return Pair(u, sh)
             if (fallback == null) fallback = Pair(u, sh)
         }
-        return fallback ?: throw Exception("o Paper " + version + " ainda não tem build disponível")
+        return fallback ?: throw Exception("o Paper $version ainda não tem build disponível")
     }
 
     fun repair() {
@@ -263,30 +204,49 @@ class GameServer(val edition: Edition) {
     }
 
     // ---------- plugins ----------
-    private fun safeJarName(n: String): String? {
+    private val pluginsDir get() = File(dir, "plugins")
+
+    private fun safeName(n: String, vararg exts: String): String? {
         val s = File(n).name.trim()
-        return if (s.isEmpty() || s.contains('/') || s.contains('\\') || s.contains("..") || !s.endsWith(".jar", ignoreCase = true)) null else s
+        if (s.isEmpty() || s.contains('/') || s.contains('\\') || s.contains("..")) return null
+        return if (exts.any { s.endsWith(it, ignoreCase = true) }) s else null
     }
 
+    /** Plugins instalados. Um plugin desativado fica como "nome.jar.off". */
     fun plugins(): JSONArray {
         val arr = JSONArray()
-        val pl = File(dir, "plugins")
-        (pl.listFiles() ?: emptyArray<File>())
-            .filter { it.isFile && it.name.endsWith(".jar", ignoreCase = true) }
+        (pluginsDir.listFiles() ?: emptyArray<File>())
+            .filter { it.isFile && (it.name.endsWith(".jar", true) || it.name.endsWith(".jar.off", true)) }
             .sortedBy { it.name.lowercase() }
             .forEach {
-                arr.put(JSONObject().put("name", it.name).put("size", it.length()).put("modified", it.lastModified()))
+                val off = it.name.endsWith(".off", true)
+                arr.put(JSONObject().put("name", it.name.removeSuffix(".off")).put("enabled", !off)
+                    .put("size", it.length()).put("modified", it.lastModified()))
             }
         return arr
     }
 
+    private fun pluginFile(name: String): File? {
+        val n = safeName(name, ".jar") ?: return null
+        val on = File(pluginsDir, n)
+        val off = File(pluginsDir, "$n.off")
+        return if (on.isFile) on else if (off.isFile) off else null
+    }
+
+    fun setPluginEnabled(name: String, enabled: Boolean): Boolean {
+        val f = pluginFile(name) ?: return false
+        val target = File(pluginsDir, f.name.removeSuffix(".off") + if (enabled) "" else ".off")
+        if (target == f) return true
+        val ok = f.renameTo(target)
+        if (ok && state == McState.RUNNING) restartNeeded = true
+        return ok
+    }
+
     fun uploadPlugin(filename: String, input: java.io.InputStream, length: Long): Boolean {
-        if (dragon()) return false
-        val n = safeJarName(filename) ?: return false
+        val n = safeName(filename, ".jar") ?: return false
         if (length <= 0 || length > 200L * 1024 * 1024) return false
-        val pl = File(dir, "plugins")
-        pl.mkdirs()
-        val part = File(pl, "$n.part")
+        pluginsDir.mkdirs()
+        val part = File(pluginsDir, "$n.part")
         FileOutputStream(part).use { out ->
             val buf = ByteArray(65536)
             var left = length
@@ -297,37 +257,109 @@ class GameServer(val edition: Edition) {
                 left -= r
             }
         }
-        val ok = part.length() == length && part.renameTo(File(pl, n))
+        val ok = part.length() == length && part.renameTo(File(pluginsDir, n))
         if (!ok) part.delete()
         if (ok && state == McState.RUNNING) restartNeeded = true
         return ok
     }
 
     fun deletePlugin(name: String): Boolean {
-        val n = safeJarName(name) ?: return false
-        val f = File(File(dir, "plugins"), n)
-        val ok = f.isFile && f.delete()
+        val f = pluginFile(name) ?: return false
+        val ok = f.delete()
         if (ok && state == McState.RUNNING) restartNeeded = true
         return ok
     }
 
+    private fun gameVersionForPlugins(): String? = installedVersion()
+
+    /** Busca plugins no Modrinth compatíveis com o servidor. */
+    fun searchPlugins(query: String): JSONArray {
+        val facets = JSONArray()
+            .put(JSONArray().put("project_type:plugin").put("project_type:mod"))
+            .put(JSONArray().put("categories:paper").put("categories:spigot").put("categories:bukkit"))
+        gameVersionForPlugins()?.let { facets.put(JSONArray().put("versions:$it")) }
+        val url = "https://api.modrinth.com/v2/search?limit=20&index=" + (if (query.isBlank()) "downloads" else "relevance") +
+            "&query=" + URLEncoder.encode(query.take(80), "UTF-8") + "&facets=" + URLEncoder.encode(facets.toString(), "UTF-8")
+        val hits = JSONObject(Net.getJson(url)).getJSONArray("hits")
+        val out = JSONArray()
+        for (i in 0 until hits.length()) {
+            val h = hits.getJSONObject(i)
+            out.put(JSONObject().put("id", h.getString("project_id")).put("title", h.getString("title"))
+                .put("description", h.optString("description")).put("author", h.optString("author"))
+                .put("downloads", h.optLong("downloads")).put("icon", h.optString("icon_url")))
+        }
+        return out
+    }
+
+    /** Baixa a versão compatível mais nova de um projeto do Modrinth para a pasta de plugins. */
+    fun installPlugin(projectId: String): String {
+        if (!Regex("[A-Za-z0-9]{6,12}").matches(projectId)) throw Exception("projeto inválido")
+        val gv = gameVersionForPlugins() ?: throw Exception("instale o servidor antes")
+        val loaders = URLEncoder.encode("[\"paper\",\"spigot\",\"bukkit\"]", "UTF-8")
+        val versions = JSONArray(Net.getJson("https://api.modrinth.com/v2/project/$projectId/version?loaders=$loaders&game_versions=" +
+            URLEncoder.encode("[\"$gv\"]", "UTF-8")))
+        if (versions.length() == 0) throw Exception("não há versão deste plugin para o Minecraft $gv")
+        val files = versions.getJSONObject(0).getJSONArray("files")
+        var pick: JSONObject? = null
+        for (i in 0 until files.length()) {
+            val f = files.getJSONObject(i)
+            if (f.optBoolean("primary") || pick == null) pick = f
+        }
+        val f = pick ?: throw Exception("a versão não tem arquivo")
+        val url = f.getString("url")
+        if (!url.startsWith("https://cdn.modrinth.com/")) throw Exception("origem do arquivo não permitida")
+        val name = safeName(f.getString("filename"), ".jar") ?: throw Exception("o arquivo não é um .jar")
+        pluginsDir.mkdirs()
+        Net.download(url, File(pluginsDir, name), null) { _, _ -> }
+        if (state == McState.RUNNING) restartNeeded = true
+        return name
+    }
+
+    // ---------- arquivos de configuração ----------
+    private val textExts = listOf(".yml", ".yaml", ".json", ".properties", ".txt", ".toml", ".conf", ".cfg", ".ini")
+
+    private fun configTarget(rel: String): File? {
+        val clean = rel.replace('\\', '/').trim('/')
+        if (clean.isEmpty() || clean.split('/').any { it == ".." || it.isEmpty() }) return null
+        if (textExts.none { clean.endsWith(it, true) }) return null
+        val f = File(dir, clean)
+        val base = dir.canonicalPath
+        val canon = f.canonicalPath
+        return if (canon.startsWith(base + File.separator)) f else null
+    }
+
+    /** Arquivos de texto editáveis do servidor: configs principais e dos plugins. */
+    fun configFiles(): JSONArray {
+        val out = ArrayList<String>()
+        val base = dir.canonicalFile
+        base.walkTopDown().maxDepth(4)
+            .onEnter { d -> val n = d.name; !(d != base && (n == "world" || n.startsWith("world_") || n == "libraries" || n == "versions" ||
+                n == "cache" || n == "logs" || n == "crash-reports" || n == "backups" || n == ".paper-remapped")) }
+            .filter { it.isFile && textExts.any { e -> it.name.endsWith(e, true) } && it.length() <= 1024 * 1024 }
+            .forEach { out.add(it.relativeTo(base).path.replace('\\', '/')) }
+        out.sortWith(compareBy({ it.contains('/') }, { it.lowercase() }))
+        return JSONArray(out.take(400))
+    }
+
+    fun readConfig(rel: String): String {
+        val f = configTarget(rel) ?: throw Exception("arquivo não permitido")
+        if (!f.isFile) throw Exception("arquivo não encontrado")
+        if (f.length() > 1024 * 1024) throw Exception("arquivo grande demais para editar")
+        return f.readText(Charsets.UTF_8)
+    }
+
+    fun writeConfig(rel: String, text: String) {
+        val f = configTarget(rel) ?: throw Exception("arquivo não permitido")
+        if (text.length > 1024 * 1024) throw Exception("arquivo grande demais")
+        f.parentFile?.mkdirs()
+        val tmp = File(f.path + ".part")
+        tmp.writeText(text, Charsets.UTF_8)
+        if (!tmp.renameTo(f)) { f.writeText(text, Charsets.UTF_8); tmp.delete() }
+        if (state == McState.RUNNING) restartNeeded = true
+    }
+
     // ---------- configurações (server.properties) ----------
-    private val defaults: LinkedHashMap<String, String> get() = if (nukkit()) linkedMapOf(
-        "motd" to "CellHost Bedrock", "max-players" to "10", "view-distance" to "6",
-        "server-port" to "19132", "difficulty" to "1", "gamemode" to "0", "pvp" to "true",
-        "hardcore" to "false", "allow-flight" to "false", "spawn-protection" to "16",
-        "xbox-auth" to "true", "white-list" to "false"
-    ) else if (dragon()) linkedMapOf(
-        "motd" to "CellHost Bedrock", "max-players" to "10", "server-port" to "19132", "xbox-auth" to "true",
-        "gamemode" to "0", "difficulty" to "1", "view-distance" to "12", "mute-emotes" to "false",
-        "no-join-messages" to "false", "white-list" to "false", "whitelist-names" to "",
-        "save-world" to "true", "save-players" to "true", "resources-required" to "false",
-        "tick-distance" to "4", "level-name" to "world", "level-seed" to "", "level-type" to "terrain",
-        "pvp" to "true", "hardcore" to "false", "keep-inventory" to "false", "fall-damage" to "true",
-        "fire-damage" to "true", "drowning-damage" to "true", "explosion-damage" to "true",
-        "hunger" to "true", "natural-regeneration" to "true", "do-daylight-cycle" to "true",
-        "do-weather-cycle" to "true", "time-of-day" to ""
-    ) else linkedMapOf(
+    private val defaults: LinkedHashMap<String, String> = linkedMapOf(
         "motd" to "CellHost Server", "max-players" to "10", "view-distance" to "6",
         "simulation-distance" to "4", "server-port" to "25565", "difficulty" to "easy",
         "gamemode" to "survival", "pvp" to "true", "hardcore" to "false",
@@ -335,16 +367,12 @@ class GameServer(val edition: Edition) {
         "enable-command-block" to "false", "online-mode" to "true", "white-list" to "false"
     )
 
-    /** Chaves do Java que o painel mostra e que o usuário pode mudar (além das do arquivo). */
     private val keyRe = Regex("^[a-z0-9.-]{1,60}$")
     private val boolKeys = setOf(
-        "online-mode", "xbox-auth", "white-list", "pvp", "hardcore", "allow-flight", "enable-command-block",
-        "mute-emotes", "no-join-messages", "save-world", "save-players", "resources-required",
+        "online-mode", "white-list", "pvp", "hardcore", "allow-flight", "enable-command-block",
         "enforce-secure-profile", "accepts-transfers", "enable-status", "hide-online-players", "log-ips",
         "prevent-proxy-connections", "generate-structures", "allow-nether", "force-gamemode", "spawn-monsters",
         "sync-chunk-writes", "use-native-transport", "enforce-whitelist", "require-resource-pack",
-        "keep-inventory", "fall-damage", "fire-damage", "drowning-damage", "explosion-damage", "hunger",
-        "natural-regeneration", "do-daylight-cycle", "do-weather-cycle",
         "enable-query", "enable-rcon", "broadcast-console-to-ops", "broadcast-rcon-to-ops", "enable-jmx-monitoring"
     )
 
@@ -371,43 +399,29 @@ class GameServer(val edition: Edition) {
         val p = loadProps()
         val o = JSONObject()
         for ((k, v) in defaults) o.put(k, p.getProperty(k, v))
-        if (isBedrock) o.put("engine", engine())
-        if (!isBedrock) for (k in p.stringPropertyNames()) if (!o.has(k)) o.put(k, p.getProperty(k))
+        for (k in p.stringPropertyNames()) if (!o.has(k)) o.put(k, p.getProperty(k))
         return o
     }
 
     private fun valid(k: String, v: String): Boolean = when (k) {
-        "max-players" -> (v.toIntOrNull() ?: -1) in (if (isBedrock) 0 else 1)..1000
-        "view-distance" -> (v.toIntOrNull() ?: -1) in 2..32
-        "simulation-distance" -> (v.toIntOrNull() ?: -1) in 2..32
+        "max-players" -> (v.toIntOrNull() ?: -1) in 1..1000
+        "view-distance", "simulation-distance" -> (v.toIntOrNull() ?: -1) in 2..32
         "server-port" -> (v.toIntOrNull() ?: -1) in 1024..65535
-        "tick-distance" -> (v.toIntOrNull() ?: -1) in 4..12
-        "level-type" -> v in listOf("terrain", "flat", "void")
-        "time-of-day" -> v in listOf("", "day", "noon", "night", "midnight")
-        "level-name" -> v.matches(Regex("^[A-Za-z0-9 _.-]{1,40}$")) && v != ".." && v != "."
         "query.port", "rcon.port" -> (v.toIntOrNull() ?: -1) in 1..65535
         "spawn-protection", "player-idle-timeout", "rate-limit", "pause-when-empty-seconds" -> (v.toIntOrNull() ?: -1) >= 0
         "op-permission-level", "function-permission-level" -> (v.toIntOrNull() ?: 0) in 1..4
-        "difficulty" -> v in if (isBedrock) listOf("0", "1", "2", "3") else listOf("peaceful", "easy", "normal", "hard")
-        "gamemode" -> v in if (isBedrock) listOf("0", "1", "2", "3") else listOf("survival", "creative", "adventure", "spectator")
+        "difficulty" -> v in listOf("peaceful", "easy", "normal", "hard")
+        "gamemode" -> v in listOf("survival", "creative", "adventure", "spectator")
         in boolKeys -> v == "true" || v == "false"
         else -> v.length <= 2000
     }
 
     fun setProps(o: JSONObject) {
-        if (isBedrock && o.has("engine")) {
-            val e = o.optString("engine")
-            if ((e == "nukkit" || e == "dragonfly") && e != engine() && !active) {
-                prefs.edit().putString("engine", e).putLong("nnBroken", 0L).apply()
-                message = ""
-                state = if (installedVersion() != null) McState.STOPPED else McState.NOT_INSTALLED
-            }
-        }
         val p = loadProps()
         val ks = o.keys()
         while (ks.hasNext()) {
             val k = ks.next()
-            if (!defaults.containsKey(k) && (isBedrock || !keyRe.matches(k))) continue
+            if (!defaults.containsKey(k) && !keyRe.matches(k)) continue
             val v = o.get(k).toString().replace("\n", " ").replace("\r", " ").trim()
             // Chave que ainda não existe e veio vazia: deixa como está (o padrão do servidor vale).
             if (!defaults.containsKey(k) && v.isEmpty() && p.getProperty(k) == null) continue
@@ -417,6 +431,50 @@ class GameServer(val edition: Edition) {
         if (state == McState.RUNNING) restartNeeded = true
     }
 
+    // ---------- opções avançadas do CellHost (não são do server.properties) ----------
+    fun settings(): JSONObject = JSONObject()
+        .put("jvmArgs", prefs.getString("jvmArgs", "") ?: "")
+        .put("autoBackupHours", prefs.getInt("autoBackupHours", 0))
+        .put("maxBackups", prefs.getInt("maxBackups", 5))
+        .put("autoRestartHours", prefs.getInt("autoRestartHours", 0))
+
+    fun setSettings(o: JSONObject) {
+        val e = prefs.edit()
+        if (o.has("jvmArgs")) {
+            val v = o.optString("jvmArgs").replace('\n', ' ').trim()
+            // Só opções da JVM (-X, -XX:, -D): nada de comandos soltos.
+            val ok = v.isEmpty() || v.split(Regex("\\s+")).all { it.startsWith("-") && !it.contains('"') && !it.contains('\'') && it.length < 200 }
+            if (!ok) throw Exception("use apenas opções da JVM que comecem com - (ex.: -XX:+UseG1GC)")
+            e.putString("jvmArgs", v)
+        }
+        if (o.has("autoBackupHours")) e.putInt("autoBackupHours", o.optInt("autoBackupHours").coerceIn(0, 168))
+        if (o.has("maxBackups")) e.putInt("maxBackups", o.optInt("maxBackups").coerceIn(0, 100))
+        if (o.has("autoRestartHours")) e.putInt("autoRestartHours", o.optInt("autoRestartHours").coerceIn(0, 168))
+        e.apply()
+        if (state == McState.RUNNING) restartNeeded = true
+    }
+
+    /** Backup e reinício automáticos. */
+    private fun scheduler() {
+        while (true) {
+            try { Thread.sleep(60_000) } catch (_: InterruptedException) { return }
+            try {
+                if (state != McState.RUNNING) continue
+                val now = System.currentTimeMillis()
+                val bh = prefs.getInt("autoBackupHours", 0)
+                if (bh > 0) {
+                    if (lastBackupAt == 0L) lastBackupAt = startedAt.takeIf { it > 0 } ?: now
+                    if (now - lastBackupAt >= bh * 3_600_000L) { lastBackupAt = now; backupAsync() }
+                }
+                val rh = prefs.getInt("autoRestartHours", 0)
+                if (rh > 0 && startedAt > 0 && now - startedAt >= rh * 3_600_000L) {
+                    addLog("[CellHost] Reinício automático programado.")
+                    restart()
+                }
+            } catch (_: Exception) {}
+        }
+    }
+
     // ---------- execução ----------
     val active: Boolean
         get() = state == McState.STARTING || state == McState.RUNNING || state == McState.STOPPING
@@ -424,11 +482,6 @@ class GameServer(val edition: Edition) {
     fun start() {
         synchronized(startLock) {
             if (state != McState.STOPPED && state != McState.ERROR) return
-            val other = if (isBedrock) Mc else Bedrock
-            if (other.active) {
-                message = "Pare o servidor " + (if (isBedrock) "Java" else "Bedrock") + " antes: só um roda por vez."
-                return
-            }
             if (installedVersion() == null) { message = "Instale o servidor primeiro"; return }
             if (!eulaAccepted()) { message = "Aceite o EULA da Mojang para iniciar"; return }
             wantRun = true
@@ -462,7 +515,7 @@ class GameServer(val edition: Edition) {
                 wantRun = false
                 return
             }
-            addLog("[CellHost] O servidor caiu (código " + code + "). Reiniciando em 5 s...")
+            addLog("[CellHost] O servidor caiu (código $code). Reiniciando em 5 s...")
             state = McState.STARTING
             try { Thread.sleep(5000) } catch (_: InterruptedException) {}
         }
@@ -480,8 +533,7 @@ class GameServer(val edition: Edition) {
 
     private fun runOnce(): Int {
         val ver = installedVersion() ?: return fail("Servidor não instalado")
-        if (dragon()) return runBedrock(ver)
-        val major = javaMajor(ver)
+        val major = JavaRuntime.majorFor(ver)
         val home = JavaRuntime.home(ctx, major)
         val java = File(home, "bin/java")
         if (!JavaRuntime.isInstalled(ctx, major)) return fail("O Java $major está ausente ou corrompido. Use Reparar na aba Versão.")
@@ -501,39 +553,13 @@ class GameServer(val edition: Edition) {
         // Menos memória por thread e inicialização mais rápida a partir da segunda vez.
         cmd.add("-Xss512k")
         cmd.add("-XX:+UseStringDeduplication")
-        var nukkitShim = false
-        if (nukkit()) {
-            // NetherNet (jogo 26.60+): troca a detecção de arquitetura da biblioteca por uma que carrega a versão Android.
-            val nat = File(ctx.applicationInfo.nativeLibraryDir, "libdatachannel-java.so")
-            val shim = File(dir, "cellhost-shim.jar")
-            val updated = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).lastUpdateTime }.getOrDefault(0L)
-            val broken = prefs.getLong("nnBroken", 0L) == updated && updated != 0L
-            nukkitShim = nat.exists() && !broken && Bundle.copy(ctx, "nukkit-shim.jar", shim)
-            val pr = loadProps()
-            pr.setProperty("raknet", "on")
-            pr.setProperty("nethernet", if (nukkitShim) "on" else "off")
-            saveProps(pr)
-            if (nukkitShim) {
-                cmd.add("-Dcellhost.dclib=" + nat.path)
-                cmd.add("-Dcellhost.dcstubs=" + File(ctx.applicationInfo.nativeLibraryDir, "libcellhost_dcstubs.so").path)
-                cmd.add("-Djava.library.path=" + ctx.applicationInfo.nativeLibraryDir)
-            } else {
-                addLog("[CellHost] NetherNet desligado: " + (if (broken) "falhou na última tentativa. " else "este APK não traz a biblioteca. ") +
-                    "Versões 26.60 ou mais novas do jogo não conseguem entrar.")
-            }
-        }
-        cmd.add("-XX:ActiveProcessorCount=" + cores)
+        cmd.add("-XX:ActiveProcessorCount=$cores")
         cmd.add("-Djava.io.tmpdir=" + tmp.path)
         cmd.add("-Dfile.encoding=UTF-8")
-        if (nukkitShim) {
-            cmd.add("-cp")
-            cmd.add(File(dir, "cellhost-shim.jar").path + ":server.jar")
-            cmd.add("cn.nukkit.Nukkit")
-        } else {
-            cmd.add("-jar")
-            cmd.add("server.jar")
-        }
-        if (!isBedrock) cmd.add("--nogui")
+        (prefs.getString("jvmArgs", "") ?: "").split(Regex("\\s+")).filter { it.startsWith("-") }.forEach { cmd.add(it) }
+        cmd.add("-jar")
+        cmd.add("server.jar")
+        cmd.add("--nogui")
         val pb = ProcessBuilder(cmd).directory(dir).redirectErrorStream(true)
         val env = pb.environment()
         val libs = ArrayList<String>()
@@ -547,18 +573,12 @@ class GameServer(val edition: Edition) {
             val p = pb.start()
             proc = p
             state = McState.STARTING
-            if (nukkit() && !File(dir, "nukkit.yml").exists()) send("eng")
-            addLog("[CellHost] Iniciando " + edition.title + " " + ver + " com Java " + major + " (RAM " + ramMb + " MB, " + cores + " núcleo(s), modo " + cfg.mode + ")")
+            addLog("[CellHost] Iniciando Paper $ver com Java $major (RAM $ramMb MB, $cores núcleo(s), modo ${cfg.mode})")
             p.inputStream.bufferedReader().use { r ->
                 while (true) {
                     val line = (r.readLine() ?: break).replace(ansiRe, "")
                     addLog(line)
                     parse(line)
-                    if (nukkitShim && (line.contains("UnsatisfiedLinkError") || line.contains("Failed to start NetherNet"))) {
-                        // Não tenta de novo com a mesma biblioteca: na próxima volta o NetherNet fica desligado.
-                        val upd = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).lastUpdateTime }.getOrDefault(0L)
-                        prefs.edit().putLong("nnBroken", upd).apply()
-                    }
                     if (line.contains("ERROR", true) || line.contains("CANNOT LINK", true) ||
                         line.contains("dlopen", true) || line.contains("Exception", true) ||
                         line.contains("Unsupported", true) || line.contains("Could not", true)
@@ -578,84 +598,13 @@ class GameServer(val edition: Edition) {
         }
     }
 
-    /** Roda o servidor Bedrock nativo (Dragonfly): processo único, sem Java. */
-    private fun runBedrock(ver: String): Int {
-        val bin = bedrockBin()
-        if (!bin.exists()) return fail("O servidor Bedrock não está neste APK (só existe para arm64).")
-        bin.setExecutable(true, false)
-        dir.mkdirs()
-        writeDefaultProps()
-        val p = loadProps()
-        val cfg = HubConfig(ctx)
-        val cores = if (cfg.mode == "eco") maxOf(1, cfg.cores / 2) else cfg.cores
-        val port = port()
-        File(dir, "whitelist.txt").writeText(
-            p.getProperty("whitelist-names", "").split(',', ';', '\n').map { it.trim() }.filter { it.isNotEmpty() }.joinToString("\n")
-        )
-        val cmd = listOf(
-            bin.path, "-dir", dir.path, "-port", port.toString(),
-            "-nethernet-udp", (port + 1000).toString(),
-            "-name", p.getProperty("motd", "CellHost Bedrock"),
-            "-max", p.getProperty("max-players", "10"),
-            "-auth=" + p.getProperty("xbox-auth", "true"),
-            "-raknet=true",
-            "-gamemode", p.getProperty("gamemode", "0"),
-            "-difficulty", p.getProperty("difficulty", "1"),
-            "-view", p.getProperty("view-distance", "12"),
-            "-whitelist=" + p.getProperty("white-list", "false"),
-            "-save-world=" + p.getProperty("save-world", "true"),
-            "-save-players=" + p.getProperty("save-players", "true"),
-            "-no-join-msgs=" + p.getProperty("no-join-messages", "false"),
-            "-mute-emotes=" + p.getProperty("mute-emotes", "false"),
-            "-resources-required=" + p.getProperty("resources-required", "false"),
-            "-android=" + (Build.VERSION.RELEASE.substringBefore('.').toIntOrNull() ?: 0)
-        )
-        val tmp = File(ctx.cacheDir, "mc-tmp")
-        tmp.mkdirs()
-        val pb = ProcessBuilder(cmd).directory(dir).redirectErrorStream(true)
-        val env = pb.environment()
-        env["HOME"] = dir.path
-        env["TMPDIR"] = tmp.path
-        env["GOMAXPROCS"] = cores.toString()
-        env["GOMEMLIMIT"] = cfg.ramMb.toString() + "MiB"
-        env["SSL_CERT_DIR"] = "/system/etc/security/cacerts"
-        return try {
-            val pr = pb.start()
-            proc = pr
-            state = McState.STARTING
-            addLog("[CellHost] Iniciando " + edition.title + " (RAM até " + cfg.ramMb + " MB, " + cores + " núcleo(s), modo " + cfg.mode + ")")
-            pr.inputStream.bufferedReader().use { r ->
-                while (true) {
-                    val line = (r.readLine() ?: break).replace(ansiRe, "")
-                    addLog(line)
-                    parse(line)
-                    if (line.contains("level=ERROR") || line.contains("panic", true) || line.contains("bind", true)) {
-                        lastErrLine = line.take(120)
-                    }
-                }
-            }
-            val code = pr.waitFor()
-            proc = null
-            startedAt = 0L
-            code
-        } catch (e: Exception) {
-            proc = null
-            startedAt = 0L
-            fail("Não foi possível iniciar o servidor Bedrock: " + (e.message ?: e.javaClass.simpleName))
-        }
-    }
-
     private fun parse(l: String) {
-        if (state == McState.STARTING && l.contains("Bedrock (Dragonfly) pronto")) {
+        if (state == McState.STARTING && l.contains("Done (") && l.contains("help", true)) {
             state = McState.RUNNING
             startedAt = System.currentTimeMillis()
         }
-        if (!dragon() && state == McState.STARTING && l.contains("Done (") && l.contains("help", true)) {
-            state = McState.RUNNING
-            startedAt = System.currentTimeMillis()
-        }
-        (if (nukkit()) joinNk else joinRe).find(l)?.let { synchronized(players) { players.add(it.groupValues[1]) } }
-        (if (nukkit()) leftNk else leftRe).find(l)?.let { synchronized(players) { players.remove(it.groupValues[1]) } }
+        joinRe.find(l)?.let { synchronized(players) { players.add(it.groupValues[1]) } }
+        leftRe.find(l)?.let { synchronized(players) { players.remove(it.groupValues[1]) } }
         if (l.contains("agree to the EULA")) message = "É preciso aceitar o EULA"
         if (l.contains("FAILED TO BIND") || l.contains("Failed to bind")) message = "A porta já está em uso. Troque a porta nas configurações."
     }
@@ -724,12 +673,12 @@ class GameServer(val edition: Edition) {
         return if (s.isEmpty() || s.contains('/') || s.contains('\\') || s.contains("..") || !s.endsWith(".zip", ignoreCase = true)) null else s
     }
 
-    private val backupPrefix = if (isBedrock) "bedrock-" else "mundo-"
+    private val backupPrefix = "mundo-"
+    private val backupDir get() = File(FileStore(ctx).root, "backups")
 
     fun backups(): JSONArray {
         val arr = JSONArray()
-        val out = File(FileStore(ctx).root, "backups")
-        (out.listFiles() ?: emptyArray<File>())
+        (backupDir.listFiles() ?: emptyArray<File>())
             .filter { it.isFile && it.name.startsWith(backupPrefix) && it.name.endsWith(".zip", ignoreCase = true) }
             .sortedByDescending { it.lastModified() }
             .forEach {
@@ -740,35 +689,42 @@ class GameServer(val edition: Edition) {
 
     fun backupFile(name: String): File? {
         val n = safeZipName(name) ?: return null
-        val f = File(File(FileStore(ctx).root, "backups"), n)
+        val f = File(backupDir, n)
         return if (f.isFile) f else null
     }
 
     fun deleteBackup(name: String): Boolean {
         val n = safeZipName(name) ?: return false
-        val f = File(File(FileStore(ctx).root, "backups"), n)
+        val f = File(backupDir, n)
         return f.isFile && f.delete()
+    }
+
+    private fun pruneBackups() {
+        val keep = prefs.getInt("maxBackups", 5)
+        if (keep <= 0) return
+        (backupDir.listFiles() ?: emptyArray<File>())
+            .filter { it.isFile && it.name.startsWith(backupPrefix) && it.name.endsWith(".zip", ignoreCase = true) }
+            .sortedByDescending { it.lastModified() }
+            .drop(keep).forEach { it.delete() }
     }
 
     fun backupAsync() {
         Thread {
             try {
-                val names = if (dragon()) listOf(loadProps().getProperty("level-name", "world"), "players") else if (nukkit()) listOf("worlds") else listOf("world", "world_nether", "world_the_end")
-                val worlds = names.map { File(dir, it) }.filter { it.isDirectory }
+                val levelName = loadProps().getProperty("level-name", "world")
+                val worlds = listOf(levelName, levelName + "_nether", levelName + "_the_end").map { File(dir, it) }.filter { it.isDirectory }
                 if (worlds.isEmpty()) { message = "Ainda não há mundo para copiar. Inicie o servidor uma vez."; return@Thread }
                 message = "Fazendo backup..."
-                if (dragon() && state == McState.RUNNING) { message = "Pare o servidor Bedrock para fazer o backup."; return@Thread }
                 val running = state == McState.RUNNING
                 if (running) {
                     val s = seqNow()
                     send("save-off")
-                    send(if (isBedrock) "save-all" else "save-all flush")
-                    waitLog(if (isBedrock) "ave" else "Saved the game", s, 25000)
+                    send("save-all flush")
+                    waitLog("Saved the game", s, 25000)
                 }
                 try {
-                    val out = File(FileStore(ctx).root, "backups")
-                    out.mkdirs()
-                    val f = File(out, backupPrefix + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".zip")
+                    backupDir.mkdirs()
+                    val f = File(backupDir, backupPrefix + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".zip")
                     ZipOutputStream(FileOutputStream(f).buffered()).use { z ->
                         for (w in worlds) {
                             for (file in w.walkTopDown()) {
@@ -779,6 +735,7 @@ class GameServer(val edition: Edition) {
                             }
                         }
                     }
+                    pruneBackups()
                     message = "Backup salvo em backups/" + f.name
                 } finally {
                     if (running) send("save-on")

@@ -67,7 +67,6 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
             uri == "/api/config" && s.method == Method.POST -> { saveConfig(body(s)); json(200, status()) }
             uri == "/api/files" || uri.startsWith("/api/files/") -> files(s, uri)
             uri.startsWith("/api/mc/") -> minecraft(s, Mc, uri.removePrefix("/api/mc/"))
-            uri.startsWith("/api/bedrock/") -> minecraft(s, Bedrock, uri.removePrefix("/api/bedrock/"))
             uri == "/api/ai/chat" && s.method == Method.POST -> proxyAi(s, "/v1/chat/completions")
             uri.startsWith("/api/ai/") -> { val r = AiApi.handle(s.method.name, uri, s.parameters, cfg) { body(s) }; json(r.first, r.second) }
             else -> json(404, err("não encontrado"))
@@ -120,7 +119,7 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
 
     private val tokenInQuery = setOf(
         "/api/files/download", "/api/files/preview", "/api/files/thumb", "/api/files/zip",
-        "/api/mc/backups/download", "/api/bedrock/backups/download"
+        "/api/mc/backups/download"
     )
 
     private fun authorized(s: IHTTPSession): Boolean {
@@ -150,7 +149,6 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
             .put("battery", JSONObject().put("level", b.level).put("tempC", b.tempC).put("charging", b.charging))
             .put("services", JSONObject()
                 .put("mc", service(Mc.state, Mc.label()))
-                .put("bedrock", service(Bedrock.state, Bedrock.label()))
                 .put("ai", service(Ai.state, Ai.label())))
             .put("config", JSONObject()
                 .put("ramMb", cfg.ramMb)
@@ -161,7 +159,6 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
                 .put("keepAwake", cfg.keepAwake)
                 .put("autoStartHub", cfg.autoStartHub)
                 .put("mcAutoStart", cfg.mcAutoStart)
-                .put("mcEdition", cfg.mcEdition)
                 .put("aiAutoStart", cfg.aiAutoStart)
                 .put("aiApi", cfg.aiApi))
             .put("remote", RemoteAccess.statusJson())
@@ -182,7 +179,6 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
         if (o.has("filesEnabled")) cfg.filesEnabled = o.getBoolean("filesEnabled")
         if (o.has("autoStartHub")) cfg.autoStartHub = o.getBoolean("autoStartHub")
         if (o.has("mcAutoStart")) cfg.mcAutoStart = o.getBoolean("mcAutoStart")
-        if (o.has("mcEdition")) cfg.mcEdition = o.getString("mcEdition")
         if (o.has("aiAutoStart")) cfg.aiAutoStart = o.getBoolean("aiAutoStart")
         if (o.has("aiApi")) cfg.aiApi = o.getBoolean("aiApi")
         var remoteChanged = false

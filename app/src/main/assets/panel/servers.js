@@ -6,23 +6,6 @@ const choices = (values, labels) => values.map((v, i) => [v, labels[i]]);
 
 const DIFFS_J = choices(['peaceful', 'easy', 'normal', 'hard'], NUM);
 const MODES_J = choices(['survival', 'creative', 'adventure', 'spectator'], MODES);
-const SECTIONS_BEDROCK = [
-  ['Servidor', [['motd', 'Nome do servidor'], ['max-players', 'Máximo de jogadores (0 = sem limite)', 'number'], ['server-port', 'Porta (TCP e UDP)', 'number'],
-    ['xbox-auth', 'Exigir conta Xbox', 'check']]],
-  ['Mundo', [['level-name', 'Nome da pasta do mundo'], ['level-seed', 'Semente (vazia = sorteada uma vez)'],
-    ['level-type', 'Tipo de mundo', [['terrain', 'Terreno com relevo, oceanos e praias'], ['flat', 'Plano'], ['void', 'Vazio']]],
-    ['do-daylight-cycle', 'Ciclo de dia e noite', 'check'], ['time-of-day', 'Hora ao iniciar', [['', 'Não mexer'], ['day', 'Dia'], ['noon', 'Meio-dia'], ['night', 'Noite'], ['midnight', 'Meia-noite']]],
-    ['do-weather-cycle', 'Clima (chuva e tempestade)', 'check']]],
-  ['Jogo', [['gamemode', 'Modo de jogo', choices(['0', '1', '2', '3'], MODES)], ['difficulty', 'Dificuldade', choices(['0', '1', '2', '3'], NUM)],
-    ['pvp', 'PvP (jogador contra jogador)', 'check'], ['hardcore', 'Hardcore (morreu, vira espectador)', 'check'], ['keep-inventory', 'Manter inventário ao morrer', 'check'],
-    ['hunger', 'Fome', 'check'], ['natural-regeneration', 'Regeneração natural de vida', 'check'],
-    ['fall-damage', 'Dano de queda', 'check'], ['fire-damage', 'Dano de fogo e lava', 'check'], ['drowning-damage', 'Dano de afogamento', 'check'],
-    ['explosion-damage', 'Dano de explosão', 'check'], ['mute-emotes', 'Silenciar o chat de emotes', 'check'], ['no-join-messages', 'Sem avisos de entrada e saída', 'check']]],
-  ['Desempenho', [['view-distance', 'Distância de visão máxima (chunks)', 'number'], ['tick-distance', 'Distância de simulação (4 a 12 chunks)', 'number']]],
-  ['Acesso', [['white-list', 'Lista de permissão', 'check'], ['whitelist-names', 'Nomes permitidos (separe por vírgula)']]],
-  ['Dados', [['save-world', 'Salvar o mundo', 'check'], ['save-players', 'Salvar os dados dos jogadores', 'check'],
-    ['resources-required', 'Exigir pacote de recursos', 'check']]]
-];
 const SECTIONS_JAVA = [
   ['Servidor', [['motd', 'Nome do servidor (MOTD)'], ['max-players', 'Máximo de jogadores', 'number'], ['server-ip', 'Endereço de escuta (vazio = todos)'],
     ['server-port', 'Porta TCP', 'number'], ['online-mode', 'Só contas originais', 'check'], ['enforce-secure-profile', 'Exigir perfil seguro (chat assinado)', 'check'],
@@ -48,20 +31,9 @@ const SECTIONS_JAVA = [
     ['rcon.port', 'Porta do RCON', 'number'], ['rcon.password', 'Senha do RCON', 'password'], ['broadcast-console-to-ops', 'Mostrar console aos operadores', 'check'],
     ['broadcast-rcon-to-ops', 'Mostrar RCON aos operadores', 'check'], ['enable-jmx-monitoring', 'Monitoramento JMX', 'check']]]
 ];
-const SECTIONS_NUKKIT = [
-  ['Servidor', [['motd', 'Nome do servidor'], ['max-players', 'Máximo de jogadores', 'number'], ['server-port', 'Porta (UDP e TCP)', 'number'],
-    ['xbox-auth', 'Exigir conta Xbox', 'check']]],
-  ['Jogo', [['gamemode', 'Modo de jogo', choices(['0', '1', '2', '3'], MODES)], ['difficulty', 'Dificuldade', choices(['0', '1', '2', '3'], NUM)],
-    ['hardcore', 'Hardcore', 'check'], ['pvp', 'PvP', 'check'], ['allow-flight', 'Permitir voo', 'check'],
-    ['spawn-protection', 'Proteção do spawn (blocos)', 'number'], ['view-distance', 'Distância de visão', 'number']]],
-  ['Acesso', [['white-list', 'Lista de permissão', 'check']]]
-];
-function props(bedrock, engine) { return !bedrock ? SECTIONS_JAVA : engine === 'dragonfly' ? SECTIONS_BEDROCK : SECTIONS_NUKKIT; }
-
 class ServerPage {
-  constructor(id, bedrock) {
+  constructor(id) {
     this.id = id;
-    this.bedrock = bedrock;
     this.base = '/api/' + id + '/';
     this.after = 0;
     this.tab = 'console';
@@ -79,13 +51,11 @@ class ServerPage {
     const btn = (text, cls, onclick) => el('button', { className: 'btn ' + cls, textContent: text, onclick });
     ui.state = el('span', { className: 'tag' });
     ui.msg = el('p', { className: 'muted' });
-    ui.version = el('select', { hidden: this.bedrock });
+    ui.version = el('select');
     ui.install = btn('Instalar servidor', 'primary', () => this.call('install', { version: ui.version.value }));
     ui.installBox = el('div', { className: 'panel' },
-      el('h2', { textContent: this.bedrock ? 'Instalar o servidor Bedrock' : 'Instalar o PaperMC' }),
-      el('p', { className: 'muted', textContent: this.bedrock
-        ? 'Servidor Bedrock próprio, sem Geyser. Escolha o motor em Configurações: Nukkit (mais completo, usa Java) ou Dragonfly (leve, já incluído no app). Não é o servidor oficial da Mojang, que não roda em processadores de celular.'
-        : 'Baixa o Java e o PaperMC. Em aparelhos antigos, prefira 1.20 ou 1.21.' }),
+      el('h2', { textContent: 'Instalar o PaperMC' }),
+      el('p', { className: 'muted', textContent: 'Baixa o Java e o PaperMC. Em aparelhos antigos, prefira 1.20 ou 1.21.' }),
       el('div', { className: 'row' }, ui.version, ui.install));
 
     ui.address = el('code');
@@ -109,26 +79,42 @@ class ServerPage {
     ui.log.onclick = e => { const n = e.target.closest('.console > div'); if (n && !getSelection().toString()) copy(n.textContent); };
     ui.players = el('div', { className: 'records' });
     ui.plugins = el('div', { className: 'records' });
+    ui.found = el('div', { className: 'records' });
+    ui.q = el('input', { className: 'grow', placeholder: 'Buscar plugins no Modrinth (ex.: EssentialsX, WorldEdit)' });
     const jar = el('input', { type: 'file', accept: '.jar', multiple: true, hidden: true, onchange: async () => {
       for (const f of jar.files) await put(this.base + 'plugins/upload?name=' + encodeURIComponent(f.name), f).catch(e => toast(e.message));
       jar.value = '';
       this.loadPlugins();
     } });
+    ui.cfgList = el('select', { className: 'grow' });
+    ui.cfgText = el('textarea', { className: 'console', spellcheck: false, style: 'width:100%;min-height:320px;user-select:text;white-space:pre;overflow:auto' });
+    ui.adv = el('div', { className: 'columns' });
+    ui.players2 = el('div', { className: 'row' });
     ui.backups = el('div', { className: 'records' });
     ui.props = el('div', { className: 'columns' });
     const repair = btn('Reinstalar Java e servidor', '', () => this.call('repair'));
-    ui.update = btn(this.bedrock ? 'Atualizar para o mais recente' : 'Trocar para a versão', 'primary', () => this.call('install', { version: ui.version2.value }));
-    ui.version2 = el('select', { hidden: this.bedrock });
+    ui.update = btn('Trocar para a versão', 'primary', () => this.call('install', { version: ui.version2.value }));
+    ui.version2 = el('select');
 
     const panes = {
       console: el('div', null, ui.log, ui.copyBar, form),
       players: el('div', null, ui.players),
-      plugins: el('div', null, el('div', { className: 'row' }, btn('Enviar plugin .jar', 'primary', () => jar.click()), jar), ui.plugins),
+      plugins: el('div', null,
+        el('h3', { textContent: 'Instalados' }),
+        el('div', { className: 'row' }, btn('Enviar plugin .jar', 'primary', () => jar.click()), jar), ui.plugins,
+        el('h3', { textContent: 'Buscar e instalar (Modrinth)' }),
+        el('form', { className: 'row', onsubmit: e => { e.preventDefault(); this.searchPlugins(); } }, ui.q, el('button', { className: 'btn primary', textContent: 'Buscar' })),
+        ui.found),
+      files: el('div', null,
+        el('p', { className: 'muted', textContent: 'Edite os arquivos de configuração do servidor e dos plugins (yml, json, properties, toml…). Salvar exige reiniciar o servidor.' }),
+        el('div', { className: 'row' }, ui.cfgList, btn('Abrir', '', () => this.openConfig()), btn('Salvar arquivo', 'primary', () => this.saveConfig())),
+        ui.cfgText),
       backups: el('div', null, el('div', { className: 'row' }, btn('Criar backup agora', 'primary', () => this.call('backup').then(() => setTimeout(() => this.loadBackups(), 3000)))), ui.backups),
       config: el('div', null, ui.props, el('div', { className: 'row end' }, btn('Salvar configurações', 'primary', () => this.saveProps()))),
+      advanced: el('div', null, ui.adv, el('div', { className: 'row end' }, btn('Salvar opções avançadas', 'primary', () => this.saveAdvanced()))),
       version: el('div', { className: 'panel' }, el('div', { className: 'row' }, ui.version2, ui.update, repair))
     };
-    const names = { console: 'Console', players: 'Jogadores', plugins: 'Plugins', backups: 'Backups', config: 'Configurações', version: 'Versão' };
+    const names = { console: 'Console', players: 'Jogadores', plugins: 'Plugins', files: 'Arquivos de config', backups: 'Backups', config: 'Configurações', advanced: 'Avançado', version: 'Versão' };
     const tabs = el('div', { className: 'tabs' }, ...Object.keys(panes).map(k => {
       const b = el('button', { textContent: names[k], onclick: () => this.select(k) });
       b.dataset.tab = k;
@@ -156,6 +142,8 @@ class ServerPage {
     if (tab === 'plugins') this.loadPlugins();
     if (tab === 'backups') this.loadBackups();
     if (tab === 'config') this.loadProps();
+    if (tab === 'files') this.loadConfigList();
+    if (tab === 'advanced') this.loadAdvanced();
   }
 
   async load() {
@@ -185,9 +173,12 @@ class ServerPage {
     ui.players.replaceChildren(...(s.players.length ? s.players.map(p => el('div', null,
       el('span', { className: 'grow', textContent: p }),
       el('button', { className: 'btn', textContent: 'Dar OP', onclick: () => command('op ' + p) }),
-      el('button', { className: 'btn danger', textContent: 'Expulsar', onclick: () => command('kick ' + p) })))
+      el('button', { className: 'btn', textContent: 'Tirar OP', onclick: () => command('deop ' + p) }),
+      el('button', { className: 'btn', textContent: 'Permitir (whitelist)', onclick: () => command('whitelist add ' + p) }),
+      el('button', { className: 'btn danger', textContent: 'Expulsar', onclick: () => command('kick ' + p) }),
+      el('button', { className: 'btn danger', textContent: 'Banir', onclick: async () => { if (await sure('Banir ' + p + '?')) command('ban ' + p); } })))
       : [el('p', { className: 'muted', textContent: 'Ninguém conectado.' })]));
-    if (!this.versionsAsked && !this.bedrock) {
+    if (!this.versionsAsked) {
       this.versionsAsked = true;
       api(this.base + 'versions').then(j => [ui.version, ui.version2].forEach(sel => {
         sel.replaceChildren(...j.versions.map(v => el('option', { value: v, textContent: v })));
@@ -226,8 +217,69 @@ class ServerPage {
 
   async loadPlugins() {
     const j = await api(this.base + 'plugins');
-    this.records(this.ui.plugins, j.plugins, this.bedrock ? 'Nenhum plugin instalado.' : 'Nenhum plugin Paper instalado.',
-      x => [this.deleter('plugins', x.name, () => this.loadPlugins())]);
+    const box = this.ui.plugins;
+    box.replaceChildren(...(j.plugins.length ? j.plugins.map(x => el('div', null,
+      el('span', { className: 'grow', textContent: x.name + (x.enabled ? '' : ' (desativado)') }),
+      el('span', { className: 'muted', textContent: size(x.size) }),
+      el('button', { className: 'btn', textContent: x.enabled ? 'Desativar' : 'Ativar', onclick: () => act(this.base + 'plugins/toggle', { name: x.name, enabled: !x.enabled }).then(() => this.loadPlugins()) }),
+      this.deleter('plugins', x.name, () => this.loadPlugins())))
+      : [el('p', { className: 'muted', textContent: 'Nenhum plugin instalado.' })]));
+  }
+
+  async searchPlugins() {
+    const box = this.ui.found;
+    box.replaceChildren(el('p', { className: 'muted', textContent: 'Buscando…' }));
+    try {
+      const j = await api(this.base + 'plugins/search?q=' + encodeURIComponent(this.ui.q.value));
+      box.replaceChildren(...(j.results.length ? j.results.map(r => {
+        const b = el('button', { className: 'btn primary', textContent: 'Instalar' });
+        b.onclick = async () => {
+          b.disabled = true; b.textContent = 'Baixando…';
+          try { const k = await act(this.base + 'plugins/install', { id: r.id }); toast('Instalado: ' + k.name); b.textContent = 'Instalado'; this.loadPlugins(); }
+          catch (e) { b.disabled = false; b.textContent = 'Instalar'; }
+        };
+        return el('div', null,
+          el('span', { className: 'grow' }, el('strong', { textContent: r.title }), el('br'), el('span', { className: 'muted', textContent: r.description + ' · ' + r.downloads.toLocaleString('pt-BR') + ' downloads' })), b);
+      }) : [el('p', { className: 'muted', textContent: 'Nada compatível com esta versão do servidor.' })]));
+    } catch (e) { box.replaceChildren(el('p', { className: 'error', textContent: e.message })); }
+  }
+
+  async loadConfigList() {
+    const j = await api(this.base + 'config/files');
+    const keep = this.ui.cfgList.value;
+    this.ui.cfgList.replaceChildren(...j.files.map(f => el('option', { value: f, textContent: f })));
+    if (keep) this.ui.cfgList.value = keep;
+    if (!j.files.length) this.ui.cfgText.value = '';
+  }
+
+  async openConfig() {
+    const path = this.ui.cfgList.value;
+    if (!path) return;
+    try { this.ui.cfgText.value = (await api(this.base + 'config/read?path=' + encodeURIComponent(path))).text; this.cfgOpen = path; }
+    catch (e) { toast(e.message); }
+  }
+
+  saveConfig() {
+    if (!this.cfgOpen) return toast('Abra um arquivo primeiro');
+    act(this.base + 'config/write', { path: this.cfgOpen, text: this.ui.cfgText.value }).then(() => { toast('Arquivo salvo. Reinicie o servidor.'); this.load(); });
+  }
+
+  async loadAdvanced() {
+    const a = await api(this.base + 'settings');
+    const num = (k, label, min, max) => el('label', null, label, el('input', { type: 'number', min, max, value: a[k], 'data-key': k }));
+    this.ui.adv.replaceChildren(
+      el('h3', { textContent: 'Java', style: 'grid-column:1/-1;margin:0' }),
+      el('label', { style: 'grid-column:1/-1' }, 'Opções extras da JVM (uma linha, ex.: -XX:+UseG1GC -XX:MaxGCPauseMillis=100)', el('input', { value: a.jvmArgs, 'data-key': 'jvmArgs' })),
+      el('h3', { textContent: 'Rotinas automáticas', style: 'grid-column:1/-1;margin:14px 0 0' }),
+      num('autoBackupHours', 'Backup automático a cada N horas (0 = desligado)', 0, 168),
+      num('maxBackups', 'Quantos backups guardar (0 = todos)', 0, 100),
+      num('autoRestartHours', 'Reiniciar a cada N horas (0 = desligado)', 0, 168));
+  }
+
+  saveAdvanced() {
+    const o = {};
+    this.ui.adv.querySelectorAll('[data-key]').forEach(i => { o[i.dataset.key] = i.type === 'number' ? Number(i.value || 0) : i.value; });
+    act(this.base + 'settings', o).then(() => { toast('Opções salvas'); this.load(); });
   }
 
   async loadBackups() {
@@ -253,14 +305,7 @@ class ServerPage {
       return type === 'check' ? el('label', { className: 'switch' }, input, label) : el('label', null, label, input);
     };
     const out = [];
-    if (this.bedrock) {
-      known.add('engine');
-      const sel = el('select', null, el('option', { value: 'dragonfly', textContent: 'Dragonfly: aceita o jogo atual (recomendado)' }), el('option', { value: 'nukkit', textContent: 'Nukkit: mais recursos, mas só aceita o jogo antigo (sem NetherNet no Android)' }));
-      sel.value = p.engine;
-      sel.dataset.key = 'engine';
-      out.push(el('h3', { textContent: 'Motor do servidor', style: 'grid-column:1/-1;margin:0' }), el('label', null, 'Motor (só troca com o servidor parado)', sel));
-    }
-    props(this.bedrock, p.engine).forEach(([title, fields]) => {
+    SECTIONS_JAVA.forEach(([title, fields]) => {
       out.push(el('h3', { textContent: title, style: 'grid-column:1/-1;margin:14px 0 0' }));
       fields.forEach(f => out.push(field(f)));
     });
@@ -280,40 +325,19 @@ class ServerPage {
 }
 
 const servers = {};
-const RUNNING = ['STARTING', 'RUNNING', 'STOPPING'];
-let edition = 'java';
-const current = () => servers[edition === 'bedrock' ? 'bedrock' : 'mc'];
-
-/** Mostra só a edição escolhida. Se um servidor estiver ligado, é sempre ele. */
-function showEdition(s) {
-  const on = RUNNING.includes(s.services.bedrock.state) ? 'bedrock' : RUNNING.includes(s.services.mc.state) ? 'java' : '';
-  const next = on || s.config.mcEdition;
-  const changed = next !== edition;
-  edition = next;
-  $$('#mcEdition button').forEach(b => {
-    b.setAttribute('aria-pressed', b.dataset.edition === edition);
-    b.disabled = !!on && b.dataset.edition !== on;
-    b.title = b.disabled ? 'Pare o servidor para trocar de edição' : '';
-  });
-  $('#srv-mc').hidden = edition !== 'java';
-  $('#srv-bedrock').hidden = edition !== 'bedrock';
-  if (changed && view === 'mc') openServer();
-}
 
 function openServer() {
-  const s = current();
+  const s = servers.mc;
   s.load().then(() => { s.select(s.tab); s.log(); });
 }
 
 function serversInit() {
-  servers.mc = new ServerPage('mc', false);
-  servers.bedrock = new ServerPage('bedrock', true);
+  servers.mc = new ServerPage('mc');
   views.mc = () => { refresh().catch(() => {}); openServer(); };
-  $$('#mcEdition button').forEach(b => { b.onclick = () => save({ mcEdition: b.dataset.edition }); });
 }
 function serversTick(tick) {
   if (view !== 'mc') return;
   if (tick % 2 === 0) refresh().catch(() => {});
-  current().load();
-  current().log();
+  servers.mc.load();
+  servers.mc.log();
 }

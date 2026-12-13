@@ -13,7 +13,7 @@ import java.util.regex.Pattern
  * Acesso de fora da rede com uma alavanca só, sem conta e sem abrir porta no roteador:
  * túneis SSH reversos gratuitos (Pinggy, porta 443). Funciona atrás de CGNAT, 4G e Wi-Fi de operadora.
  * - O painel sai por um link https.
- * - O Minecraft que estiver ligado sai por um endereço público (Java: TCP, Bedrock: UDP).
+ * - O servidor Minecraft sai por um endereço público (TCP).
  * Os endereços do plano gratuito mudam a cada reconexão (cerca de uma vez por hora).
  */
 object RemoteAccess {
@@ -21,7 +21,6 @@ object RemoteAccess {
     @Volatile var connecting = false
     @Volatile var publicUrl: String? = null
     @Volatile var publicMcAddr: String? = null
-    @Volatile var publicMcEdition: Edition? = null
     @Volatile var statusText = "Desativado"
 
     private val wantRun = AtomicBoolean(false)
@@ -67,7 +66,6 @@ object RemoteAccess {
         connecting = false
         publicUrl = null
         publicMcAddr = null
-        publicMcEdition = null
         statusText = "Desativado"
     }
 
@@ -130,27 +128,17 @@ object RemoteAccess {
         }
     }
 
-    /** Servidor de Minecraft que está ligado agora (só um roda por vez). */
-    private fun activeServer(): GameServer? = when {
-        Mc.active -> Mc
-        Bedrock.active -> Bedrock
-        else -> null
-    }
-
     private fun runMcLoop() {
         while (alive() && !Thread.currentThread().isInterrupted) {
-            val srv = activeServer()
-            if (srv == null) {
+            if (!Mc.active) {
                 publicMcAddr = null
-                publicMcEdition = null
                 try { Thread.sleep(2000) } catch (_: InterruptedException) { break }
                 continue
             }
             try {
-                val bedrock = srv.edition == Edition.BEDROCK
-                val session = open(if (bedrock) "udp" else "tcp")
+                val session = open("tcp")
                 mcSession = session
-                session.setPortForwardingR(0, "127.0.0.1", srv.port())
+                session.setPortForwardingR(0, "127.0.0.1", Mc.port())
                 val ch = session.openChannel("shell") as ChannelShell
                 ch.setPty(false)
                 val ins = ch.inputStream
@@ -158,21 +146,18 @@ object RemoteAccess {
                 val addr = waitForRegex(ins, hostPortRe, 12_000)
                 if (addr != null) {
                     publicMcAddr = addr
-                    publicMcEdition = srv.edition
                 }
-                // Reconecta se o servidor ligado mudou (Java <-> Bedrock) ou parou.
-                while (alive() && session.isConnected && activeServer() === srv) Thread.sleep(1500)
+                // Reconecta se o servidor parou.
+                while (alive() && session.isConnected && Mc.active) Thread.sleep(1500)
             } catch (_: InterruptedException) {
                 break
             } catch (_: Exception) {
                 publicMcAddr = null
-                publicMcEdition = null
-            } finally {
+                    } finally {
                 try { mcSession?.disconnect() } catch (_: Exception) {}
                 mcSession = null
                 publicMcAddr = null
-                publicMcEdition = null
-            }
+                    }
             if (alive()) try { Thread.sleep(4000) } catch (_: InterruptedException) { break }
         }
     }

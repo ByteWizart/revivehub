@@ -46,11 +46,6 @@ class HubConfig(ctx: Context) {
         get() = p.getBoolean("mcAutoStart", false)
         set(v) = p.edit().putBoolean("mcAutoStart", v).apply()
 
-    /** Edição escolhida na aba Minecraft: "java" ou "bedrock". Só uma roda por vez. */
-    var mcEdition: String
-        get() = p.getString("mcEdition", "java") ?: "java"
-        set(v) = p.edit().putString("mcEdition", if (v == "bedrock") "bedrock" else "java").apply()
-
     var aiAutoStart: Boolean
         get() = p.getBoolean("aiAutoStart", false)
         set(v) = p.edit().putBoolean("aiAutoStart", v).apply()
