@@ -76,8 +76,11 @@ class ServerPage {
       btn('Copiar erros e avisos', '', () => copy(lines(/ERROR|SEVERE|WARN|Exception|Error|\tat /))),
       btn('Limpar tela', '', () => ui.log.replaceChildren()),
       el('span', { className: 'muted', textContent: 'Toque numa linha para copiar só ela.' }));
+    const quick = [['Salvar mundo', 'save-all'], ['Dia', 'time set day'], ['Noite', 'time set night'], ['Sem chuva', 'weather clear'], ['Lista de jogadores', 'list'], ['TPS', 'tps']];
+    ui.quick = el('div', { className: 'row' }, ...quick.map(([t, c]) => btn(t, '', () => this.call('command', { cmd: c }))));
     ui.log.onclick = e => { const n = e.target.closest('.console > div'); if (n && !getSelection().toString()) copy(n.textContent); };
     ui.players = el('div', { className: 'records' });
+    ui.lists = el('div', null);
     ui.plugins = el('div', { className: 'records' });
     ui.found = el('div', { className: 'records' });
     ui.q = el('input', { className: 'grow', placeholder: 'Buscar plugins no Modrinth (ex.: EssentialsX, WorldEdit)' });
@@ -93,12 +96,15 @@ class ServerPage {
     ui.backups = el('div', { className: 'records' });
     ui.props = el('div', { className: 'columns' });
     const repair = btn('Reinstalar Java e servidor', '', () => this.call('repair'));
+    const reset = btn('Apagar o mundo', 'danger', async () => {
+      if (await sure('Apagar o mundo atual? Faça um backup antes. O servidor precisa estar parado.', 'Apagar')) act(this.base + 'world/reset', {}).then(r => { toast(r.msg); this.load(); });
+    });
     ui.update = btn('Trocar para a versão', 'primary', () => this.call('install', { version: ui.version2.value }));
     ui.version2 = el('select');
 
     const panes = {
-      console: el('div', null, ui.log, ui.copyBar, form),
-      players: el('div', null, ui.players),
+      console: el('div', null, ui.log, ui.copyBar, ui.quick, form),
+      players: el('div', null, ui.players, ui.lists),
       plugins: el('div', null,
         el('h3', { textContent: 'Instalados' }),
         el('div', { className: 'row' }, btn('Enviar plugin .jar', 'primary', () => jar.click()), jar), ui.plugins,
@@ -112,7 +118,7 @@ class ServerPage {
       backups: el('div', null, el('div', { className: 'row' }, btn('Criar backup agora', 'primary', () => this.call('backup').then(() => setTimeout(() => this.loadBackups(), 3000)))), ui.backups),
       config: el('div', null, ui.props, el('div', { className: 'row end' }, btn('Salvar configurações', 'primary', () => this.saveProps()))),
       advanced: el('div', null, ui.adv, el('div', { className: 'row end' }, btn('Salvar opções avançadas', 'primary', () => this.saveAdvanced()))),
-      version: el('div', { className: 'panel' }, el('div', { className: 'row' }, ui.version2, ui.update, repair))
+      version: el('div', { className: 'panel' }, el('div', { className: 'row' }, ui.version2, ui.update, repair, reset))
     };
     const names = { console: 'Console', players: 'Jogadores', plugins: 'Plugins', files: 'Arquivos de config', backups: 'Backups', config: 'Configurações', advanced: 'Avançado', version: 'Versão' };
     const tabs = el('div', { className: 'tabs' }, ...Object.keys(panes).map(k => {
@@ -141,6 +147,7 @@ class ServerPage {
     if (!this.state) return;
     if (tab === 'plugins') this.loadPlugins();
     if (tab === 'backups') this.loadBackups();
+    if (tab === 'players') this.loadLists();
     if (tab === 'config') this.loadProps();
     if (tab === 'files') this.loadConfigList();
     if (tab === 'advanced') this.loadAdvanced();
@@ -282,10 +289,32 @@ class ServerPage {
     act(this.base + 'settings', o).then(() => { toast('Opções salvas'); this.load(); });
   }
 
+  async loadLists() {
+    const l = await api(this.base + 'lists');
+    const running = this.state === 'RUNNING';
+    const cmd = c => act(this.base + 'command', { cmd: c }).then(() => setTimeout(() => this.loadLists(), 1200));
+    const group = (title, names, add, remove) => el('div', { className: 'panel' },
+      el('h3', { textContent: title }),
+      ...(names.length ? names.map(n => el('div', { className: 'row' }, el('span', { className: 'grow', textContent: n }),
+        el('button', { className: 'btn danger', textContent: 'Remover', disabled: !running, onclick: () => cmd(remove + ' ' + n) }))) : [el('p', { className: 'muted', textContent: 'Vazio.' })]),
+      (() => {
+        const i = el('input', { className: 'grow', placeholder: 'Nome do jogador', disabled: !running });
+        return el('form', { className: 'row', onsubmit: e => { e.preventDefault(); if (i.value.trim()) cmd(add + ' ' + i.value.trim()); i.value = ''; } },
+          i, el('button', { className: 'btn primary', textContent: 'Adicionar', disabled: !running }));
+      })());
+    this.ui.lists.replaceChildren(
+      el('p', { className: 'muted', textContent: running ? '' : 'Ligue o servidor para adicionar ou remover.' }),
+      group('Operadores (OP)', l.ops, 'op', 'deop'), group('Lista de permissão (whitelist)', l.whitelist, 'whitelist add', 'whitelist remove'),
+      group('Banidos', l.banned, 'ban', 'pardon'));
+  }
+
   async loadBackups() {
     const j = await api(this.base + 'backups');
     this.records(this.ui.backups, j.backups, 'Nenhum backup ainda.', x => [
       el('button', { className: 'btn', textContent: 'Baixar', onclick: () => { location.href = this.base + 'backups/download?name=' + encodeURIComponent(x.name) + '&t=' + encodeURIComponent(token); } }),
+      el('button', { className: 'btn', textContent: 'Restaurar', onclick: async () => {
+        if (await sure('Trocar o mundo atual por ' + x.name + '? O mundo de agora será apagado.', 'Restaurar')) act(this.base + 'backups/restore', { name: x.name }).then(r => { toast(r.msg); this.load(); });
+      } }),
       this.deleter('backups', x.name, () => this.loadBackups())]);
   }
 

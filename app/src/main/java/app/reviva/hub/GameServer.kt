@@ -669,6 +669,57 @@ class GameServer {
         }
     }
 
+    // ---------- listas de jogadores, restauração e mundo ----------
+    private fun namesIn(file: String): JSONArray {
+        val out = JSONArray()
+        try {
+            val f = File(dir, file)
+            if (f.isFile) {
+                val a = JSONArray(f.readText())
+                for (i in 0 until a.length()) a.optJSONObject(i)?.optString("name")?.takeIf { it.isNotEmpty() }?.let { out.put(it) }
+            }
+        } catch (_: Exception) {}
+        return out
+    }
+
+    fun lists(): JSONObject = JSONObject()
+        .put("ops", namesIn("ops.json"))
+        .put("whitelist", namesIn("whitelist.json"))
+        .put("banned", namesIn("banned-players.json"))
+
+    private fun worldDirs(): List<File> {
+        val n = loadProps().getProperty("level-name", "world")
+        return listOf(n, n + "_nether", n + "_the_end").map { File(dir, it) }.filter { it.isDirectory }
+    }
+
+    /** Só com o servidor parado: apaga o mundo atual (o Paper gera um novo na próxima partida). */
+    fun resetWorld(): String {
+        if (state != McState.STOPPED && state != McState.ERROR) throw Exception("pare o servidor antes")
+        val w = worldDirs()
+        if (w.isEmpty()) throw Exception("ainda não há mundo")
+        w.forEach { it.deleteRecursively() }
+        return "Mundo apagado. Um novo será criado ao iniciar."
+    }
+
+    /** Só com o servidor parado: troca o mundo pelo conteúdo do backup. */
+    fun restoreBackup(name: String): String {
+        if (state != McState.STOPPED && state != McState.ERROR) throw Exception("pare o servidor antes")
+        val f = backupFile(name) ?: throw Exception("backup não encontrado")
+        val base = dir.canonicalPath
+        worldDirs().forEach { it.deleteRecursively() }
+        java.util.zip.ZipInputStream(FileInputStream(f).buffered()).use { z ->
+            while (true) {
+                val e = z.nextEntry ?: break
+                val out = File(dir, e.name)
+                if (!out.canonicalPath.startsWith(base + File.separator)) throw Exception("backup inválido")
+                if (e.isDirectory) { out.mkdirs(); continue }
+                out.parentFile?.mkdirs()
+                FileOutputStream(out).use { z.copyTo(it) }
+            }
+        }
+        return "Backup restaurado."
+    }
+
     // ---------- backup ----------
     private fun safeZipName(n: String): String? {
         val s = File(n).name.trim()

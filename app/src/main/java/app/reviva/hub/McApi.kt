@@ -26,6 +26,7 @@ object McApi {
                 "plugins" -> Pair(200, JSONObject().put("plugins", s.plugins()))
                 "plugins/search" -> Pair(200, JSONObject().put("results", s.searchPlugins(params["q"]?.firstOrNull() ?: "")))
                 "settings" -> Pair(200, s.settings())
+                "lists" -> Pair(200, s.lists())
                 "config/files" -> Pair(200, JSONObject().put("files", s.configFiles()))
                 "config/read" -> Pair(200, JSONObject().put("text", s.readConfig(params["path"]?.firstOrNull() ?: "")))
                 "backups" -> Pair(200, JSONObject().put("backups", s.backups()))
@@ -47,6 +48,8 @@ object McApi {
             "repair" -> { s.repair(); Pair(200, ok()) }
             "backup" -> { s.backupAsync(); Pair(200, ok()) }
             "backups/delete" -> if (s.deleteBackup(b.optString("name"))) Pair(200, ok()) else Pair(400, err("não foi possível excluir o backup"))
+            "backups/restore" -> Pair(200, ok().put("msg", s.restoreBackup(b.optString("name"))))
+            "world/reset" -> Pair(200, ok().put("msg", s.resetWorld()))
             "plugins/install" -> Pair(200, ok().put("name", s.installPlugin(b.optString("id"))))
             "plugins/toggle" -> if (s.setPluginEnabled(b.optString("name"), b.optBoolean("enabled"))) Pair(200, ok()) else Pair(400, err("não foi possível alterar o plugin"))
             "config/write" -> { s.writeConfig(b.optString("path"), b.optString("text")); Pair(200, ok()) }
