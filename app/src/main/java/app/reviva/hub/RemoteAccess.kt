@@ -21,6 +21,7 @@ object RemoteAccess {
     private val wantRun = AtomicBoolean(false)
     private var worker: Thread? = null
     private var mcWorker: Thread? = null
+    @Volatile private var lastError = "tentando conectar ao bore.pub"
     @Volatile private var webBore: Bore? = null
     @Volatile private var mcBore: Bore? = null
     private lateinit var appCtx: Context
@@ -40,7 +41,7 @@ object RemoteAccess {
         connecting = true
         statusText = "Abrindo túnel..."
         worker = Thread({ loop("web", { HubConfig(appCtx).port }, { true }) { addr, up -> publicUrl = if (up) "http://$addr" else null; active = up; connecting = !up
-            statusText = if (up) "Ligado: acessível de fora da rede" else "Reconectando..." } }, "CellHost-Remote").apply { isDaemon = true; start() }
+            statusText = if (up) "Ligado: acessível de fora da rede" else "Reconectando: " + lastError } }, "CellHost-Remote").apply { isDaemon = true; start() }
         mcWorker = Thread({ loop("mc", { Mc.port() }, { Mc.active }) { addr, up -> publicMcAddr = if (up) addr else null } }, "CellHost-RemoteMC").apply { isDaemon = true; start() }
     }
 
@@ -109,7 +110,7 @@ object RemoteAccess {
             } catch (_: InterruptedException) {
                 break
             } catch (e: Exception) {
-                if (kind == "web") statusText = "Reconectando: " + (e.message?.take(48) ?: "sem conexão")
+                lastError = "bore.pub (" + e.javaClass.simpleName + (e.message?.let { ": " + it.take(60) } ?: "") + ")"
             } finally {
                 try { (if (kind == "web") webBore else mcBore)?.close() } catch (_: Exception) {}
                 if (kind == "web") webBore = null else mcBore = null
