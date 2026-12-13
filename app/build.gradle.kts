@@ -47,5 +47,4 @@ dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")
     implementation("org.nanohttpd:nanohttpd:2.3.1")
     implementation("org.tukaani:xz:1.9")
-    implementation("com.github.mwiede:jsch:0.2.21")
 }
