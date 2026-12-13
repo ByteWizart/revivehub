@@ -556,6 +556,8 @@ class GameServer {
         cmd.add("-XX:ActiveProcessorCount=$cores")
         cmd.add("-Djava.io.tmpdir=" + tmp.path)
         cmd.add("-Dfile.encoding=UTF-8")
+        // O Java do celular é uma build não oficial ("internal"); sem isso o Paper se recusa a iniciar.
+        cmd.add("-DPaper.IgnoreJavaVersion=true")
         (prefs.getString("jvmArgs", "") ?: "").split(Regex("\\s+")).filter { it.startsWith("-") }.forEach { cmd.add(it) }
         cmd.add("-jar")
         cmd.add("server.jar")
