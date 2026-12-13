@@ -71,6 +71,8 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
                 if (jpg == null) json(404, err("sem imagem"))
                 else newFixedLengthResponse(Response.Status.OK, "image/jpeg", ByteArrayInputStream(jpg), jpg.size.toLong()).also { it.addHeader("Cache-Control", "no-store") }
             }
+            uri == "/api/app/cam/stream" && s.method == Method.GET ->
+                newChunkedResponse(Response.Status.OK, "multipart/x-mixed-replace; boundary=frame", MjpegStream()).also { it.addHeader("Cache-Control", "no-store") }
             uri.startsWith("/api/app/") -> { val r = AppsApi.handle(ctx, s.method.name, uri.removePrefix("/api/app/"), { body(s) }); json(r.first, r.second) }
             uri.startsWith("/api/mc/") -> minecraft(s, Mc, uri.removePrefix("/api/mc/"))
             uri == "/api/ai/chat" && s.method == Method.POST -> proxyAi(s, "/v1/chat/completions")
@@ -125,7 +127,7 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
 
     private val tokenInQuery = setOf(
         "/api/files/download", "/api/files/preview", "/api/files/thumb", "/api/files/zip",
-        "/api/mc/backups/download", "/api/app/cam/snapshot"
+        "/api/mc/backups/download", "/api/app/cam/snapshot", "/api/app/cam/stream"
     )
 
     private fun authorized(s: IHTTPSession): Boolean {
@@ -375,5 +377,37 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
         // Um erro pode deixar o corpo sem ler; fechar evita embaralhar a próxima requisição.
         if (code >= 400) r.addHeader("Connection", "close")
         return r
+    }
+}
+
+/** Vídeo ao vivo (MJPEG) numa única conexão: cada quadro novo da câmera vira uma parte da resposta. */
+class MjpegStream : InputStream() {
+    private var buf = ByteArray(0)
+    private var pos = 0
+    private var lastAt = 0L
+
+    override fun read(): Int {
+        val one = ByteArray(1)
+        return if (read(one, 0, 1) < 0) -1 else one[0].toInt() and 0xFF
+    }
+
+    override fun read(b: ByteArray, off: Int, len: Int): Int {
+        if (pos >= buf.size && !next()) return -1
+        val n = minOf(len, buf.size - pos)
+        System.arraycopy(buf, pos, b, off, n)
+        pos += n
+        return n
+    }
+
+    private fun next(): Boolean {
+        val end = System.currentTimeMillis() + 10_000
+        while (Cam.running && Cam.lastAt == lastAt && System.currentTimeMillis() < end) Thread.sleep(25)
+        val jpg = Cam.latest
+        if (!Cam.running || jpg == null || Cam.lastAt == lastAt) return false
+        lastAt = Cam.lastAt
+        val head = ("--frame\r\nContent-Type: image/jpeg\r\nContent-Length: " + jpg.size + "\r\n\r\n").toByteArray()
+        buf = head + jpg + "\r\n".toByteArray()
+        pos = 0
+        return true
     }
 }

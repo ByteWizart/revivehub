@@ -16,7 +16,7 @@ const section = (id, title, sub) => {
 function appsInit() {
   // Loja
   const store = section('store', 'Loja', 'Ligue só o que você usa. O que está desligado some do menu.');
-  const grid = el('div', { className: 'services' });
+  const grid = el('div');
   store.append(grid);
   APPS.storeGrid = grid;
   views.store = () => loadStore();
@@ -38,19 +38,18 @@ function appsInit() {
   const img = el('img', { alt: 'Imagem da câmera', style: 'max-width:100%;border-radius:10px;background:#000;display:block;margin:0 auto' });
   const camMsg = el('p', { className: 'muted' });
   let rot = null;
+  const camQ = el('select', null, el('option', { value: 'low', textContent: 'Rápida (640)' }), el('option', { value: 'mid', textContent: 'Média (960)' }), el('option', { value: 'high', textContent: 'Alta (1280)' }));
+  const start = front => appPost('cam/start', { front, q: camQ.value }).then(() => { APPS.cam.streaming = false; setTimeout(loadCam, 700); });
   APPS.cam = { img, camMsg, rot: () => rot, setRot: v => { rot = v; } };
   cam.append(el('div', { className: 'panel' }, camMsg,
-    el('div', { className: 'row' }, btn('Ligar câmera traseira', 'primary', () => appPost('cam/start', { front: false }).then(loadCam)),
-      btn('Ligar câmera frontal', '', () => appPost('cam/start', { front: true }).then(loadCam)),
+    el('div', { className: 'row' }, el('label', { style: 'margin:0' }, 'Qualidade', camQ),
+      btn('Ligar câmera traseira', 'primary', () => start(false)),
+      btn('Ligar câmera frontal', '', () => start(true)),
       btn('Desligar', 'danger', () => appPost('cam/stop').then(loadCam)),
       btn('Girar', '', () => { rot = ((rot || 0) + 90) % 360; applyRot(); }))),
     el('div', { className: 'panel' }, img),
     el('p', { className: 'muted', textContent: 'A câmera só liga quando você manda e a imagem não é gravada. Precisa da permissão da câmera: o app pede na tela do celular. A imagem aparece só para quem entrou com o PIN.' }));
-  views.cam = () => loadCam();
-  // Imagem ao vivo: um quadro novo a cada 0,6 s, só com a aba da câmera aberta.
-  setInterval(() => {
-    if (token && !document.hidden && view === 'cam' && APPS.cam.live) APPS.cam.img.src = '/api/app/cam/snapshot?t=' + encodeURIComponent(token) + '&_=' + Date.now();
-  }, 600);
+  views.cam = () => { APPS.cam.streaming = false; loadCam(); };
 
   // Monitor de rede
   const net = section('net', 'Monitor de rede', 'Verifica seus aparelhos e sites a cada 30 segundos e avisa quando caem.');
@@ -102,11 +101,28 @@ async function loadStore() {
   renderStore();
 }
 
+const HUES = { mc: 140, ai: 280, site: 205, cam: 350, net: 170, dl: 35, notes: 55 };
+const CATS = { mc: 'Jogos', ai: 'Inteligência', site: 'Rede', cam: 'Segurança', net: 'Rede', dl: 'Utilidades', notes: 'Utilidades' };
+let storeQ = '', storeOnly = false;
+
 function renderStore() {
-  APPS.storeGrid.replaceChildren(...storeList.map(m => el('div', { className: 'panel', style: 'margin:0' },
-    el('div', { className: 'row' }, icon(m.icon), el('b', { className: 'grow', textContent: m.name }),
-      btn(m.enabled ? 'Desativar' : 'Ativar', m.enabled ? '' : 'primary', () => appPost('store/toggle', { id: m.id, enabled: !m.enabled }).then(j => { storeList = j.modules; renderStore(); }))),
-    el('p', { className: 'muted', textContent: m.desc }))));
+  const list = storeList.filter(m => (!storeOnly || m.enabled) && (m.name + ' ' + m.desc).toLowerCase().includes(storeQ.toLowerCase()));
+  const q = el('input', { type: 'search', placeholder: 'Buscar apps…', value: storeQ, className: 'store-q', oninput: e => { storeQ = e.target.value; renderStore(); document.querySelector('.store-q').focus(); } });
+  const chips = el('div', { className: 'chips' },
+    el('button', { className: 'chip', textContent: 'Todos', 'aria-pressed': String(!storeOnly), onclick: () => { storeOnly = false; renderStore(); } }),
+    el('button', { className: 'chip', textContent: 'Instalados (' + storeList.filter(m => m.enabled).length + ')', 'aria-pressed': String(storeOnly), onclick: () => { storeOnly = true; renderStore(); } }));
+  const cards = list.map(m => {
+    const sw = el('button', { className: 'toggle', role: 'switch', 'aria-checked': String(m.enabled), 'aria-label': (m.enabled ? 'Desativar ' : 'Ativar ') + m.name,
+      onclick: () => appPost('store/toggle', { id: m.id, enabled: !m.enabled }).then(j => { storeList = j.modules; renderStore(); }) }, el('i'));
+    return el('article', { className: 'app-card', style: '--h:' + (HUES[m.id] || 20) },
+      el('div', { className: 'app-top' }, el('div', { className: 'app-ico' }, icon(m.icon)),
+        el('div', { className: 'grow' }, el('b', { textContent: m.name }), el('small', { textContent: CATS[m.id] || 'Utilidades' })), sw),
+      el('p', { className: 'muted', textContent: m.desc }),
+      el('div', { className: 'app-foot' }, el('span', { className: 'tag ' + (m.enabled ? 'ok' : ''), textContent: m.enabled ? 'Ativado' : 'Desativado' }),
+        m.enabled ? el('button', { className: 'btn', textContent: 'Abrir', onclick: () => go(m.id) }) : null));
+  });
+  APPS.storeGrid.replaceChildren(el('div', { className: 'store-bar' }, q, chips),
+    el('div', { className: 'app-grid' }, ...(cards.length ? cards : [el('p', { className: 'muted', textContent: 'Nenhum app encontrado.' })])));
   const nav = $('#appNav');
   const extra = storeList.filter(m => !['mc', 'ai'].includes(m.id) && m.enabled);
   nav.replaceChildren(...extra.map(m => {
@@ -133,7 +149,8 @@ async function loadCam() {
   if (c.rot() == null) c.setRot(s.rotation || 0);
   applyRot();
   c.live = s.running;
-  if (!s.running) c.img.removeAttribute('src');
+  if (!s.running) { c.img.removeAttribute('src'); c.streaming = false; }
+  else if (!c.streaming && view === 'cam') { c.streaming = true; c.img.src = '/api/app/cam/stream?t=' + encodeURIComponent(token) + '&_=' + Date.now(); }
 }
 
 async function loadNet() {
@@ -161,6 +178,8 @@ async function loadDl() {
 }
 
 function appsTick(tick) {
+  // Ao sair da aba da câmera, fecha a conexão do vídeo; ao voltar, abre de novo.
+  if (view !== 'cam' && APPS.cam && APPS.cam.streaming) { APPS.cam.streaming = false; APPS.cam.img.removeAttribute('src'); }
   if (tick % 2 === 0) {
     if (view === 'cam') loadCam().catch(() => {});
     if (view === 'net') loadNet().catch(() => {});

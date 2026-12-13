@@ -36,7 +36,7 @@ object Cam {
         Build.VERSION.SDK_INT < 23 || ctx.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
 
     @Synchronized
-    fun start(ctx: Context, useFront: Boolean) {
+    fun start(ctx: Context, useFront: Boolean, maxW: Int = 640) {
         stop()
         error = ""
         if (!granted(ctx)) throw Exception("conceda a permissão da câmera no aplicativo CellHost e tente de novo")
@@ -48,7 +48,7 @@ object Cam {
         rotation = ch.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 0
         front = useFront
         val sizes = ch.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)?.getOutputSizes(ImageFormat.YUV_420_888)
-        val size = sizes?.filter { it.width <= 1280 && it.height <= 960 }?.maxByOrNull { it.width * it.height }
+        val size = sizes?.filter { it.width <= maxW && it.height <= maxW * 3 / 4 + 8 }?.maxByOrNull { it.width * it.height }
             ?: sizes?.minByOrNull { it.width * it.height } ?: throw Exception("a câmera não tem formato compatível")
         val t = HandlerThread("CellHost-Cam").also { it.start() }
         thread = t
@@ -60,7 +60,7 @@ object Cam {
             if (img != null) {
                 try {
                     val now = System.currentTimeMillis()
-                    if (now - lastFrame >= 200) { lastFrame = now; latest = jpeg(img); lastAt = now }
+                    if (now - lastFrame >= 66) { lastFrame = now; latest = jpeg(img); lastAt = now }
                 } catch (_: Exception) {
                 } finally { img.close() }
             }
@@ -129,7 +129,7 @@ object Cam {
             }
         }
         val baos = ByteArrayOutputStream()
-        YuvImage(out, ImageFormat.NV21, w, h, null).compressToJpeg(Rect(0, 0, w, h), 70, baos)
+        YuvImage(out, ImageFormat.NV21, w, h, null).compressToJpeg(Rect(0, 0, w, h), 65, baos)
         return baos.toByteArray()
     }
 }

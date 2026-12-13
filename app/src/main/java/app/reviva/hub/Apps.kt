@@ -350,7 +350,7 @@ object AppsApi {
             "site/start" -> { SiteHost.start(ctx); if (SiteHost.error.isNotEmpty()) throw Exception(SiteHost.error); Pair(200, ok()) }
             "site/stop" -> { SiteHost.stop(); Pair(200, ok()) }
             "site/port" -> { SiteHost.setPort(ctx, b.optInt("port")); Pair(200, ok()) }
-            "cam/start" -> { Cam.start(ctx, b.optBoolean("front")); Pair(200, ok()) }
+            "cam/start" -> { Cam.start(ctx, b.optBoolean("front"), when (b.optString("q")) { "high" -> 1280; "mid" -> 960; else -> 640 }); Pair(200, ok()) }
             "cam/stop" -> { Cam.stop(); Pair(200, ok()) }
             "net/add" -> { NetMon.add(ctx, b.optString("name"), b.optString("type"), b.optString("host"), b.optInt("port", 0)); Pair(200, ok()) }
             "net/remove" -> { NetMon.remove(b.optString("id")); Pair(200, ok()) }
