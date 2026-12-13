@@ -65,6 +65,7 @@ class HubService : Service() {
                 HubState.running = true
                 Mc.setup(applicationContext)
                 Ai.setup(applicationContext)
+                Modules.boot(applicationContext)
                 if (c.mcAutoStart) {
                     if (Mc.installedVersion() != null && Mc.eulaAccepted()) Mc.start()
                 }
@@ -82,6 +83,7 @@ class HubService : Service() {
     override fun onDestroy() {
         handler.removeCallbacks(guard)
         RemoteAccess.stop()
+        Modules.shutdown()
         Mc.stop()
         Ai.stop()
         panel?.stop()

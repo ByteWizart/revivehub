@@ -273,10 +273,11 @@ class ServerPage {
 
   async loadAdvanced() {
     const a = await api(this.base + 'settings');
-    const num = (k, label, min, max) => el('label', null, label, el('input', { type: 'number', min, max, value: a[k], 'data-key': k }));
+    const keyed = (k, input) => { input.dataset.key = k; return input; };
+    const num = (k, label, min, max) => el('label', null, label, keyed(k, el('input', { type: 'number', min, max, value: a[k] })));
     this.ui.adv.replaceChildren(
       el('h3', { textContent: 'Java', style: 'grid-column:1/-1;margin:0' }),
-      el('label', { style: 'grid-column:1/-1' }, 'Opções extras da JVM (uma linha, ex.: -XX:+UseG1GC -XX:MaxGCPauseMillis=100)', el('input', { value: a.jvmArgs, 'data-key': 'jvmArgs' })),
+      el('label', { style: 'grid-column:1/-1' }, 'Opções extras da JVM (uma linha, ex.: -XX:+UseG1GC -XX:MaxGCPauseMillis=100)', keyed('jvmArgs', el('input', { value: a.jvmArgs }))),
       el('h3', { textContent: 'Rotinas automáticas', style: 'grid-column:1/-1;margin:14px 0 0' }),
       num('autoBackupHours', 'Backup automático a cada N horas (0 = desligado)', 0, 168),
       num('maxBackups', 'Quantos backups guardar (0 = todos)', 0, 100),

@@ -28,6 +28,8 @@
     <button data-view="files"><svg><use href="#i-folder"/></svg><span>Arquivos</span></button>
     <button data-view="mc"><svg><use href="#i-cube"/></svg><span>Minecraft</span></button>
     <button data-view="ai"><svg><use href="#i-spark"/></svg><span>IA</span></button>
+    <button data-view="store"><svg><use href="#i-store"/></svg><span>Loja</span></button>
+    <div id="appNav" style="display:contents"></div>
     <button data-view="settings"><svg><use href="#i-gear"/></svg><span>Ajustes</span></button>
     <div class="side-foot"><span id="hubState" class="tag">…</span><button id="logout" class="link">Sair</button></div>
   </nav>
@@ -170,6 +172,11 @@
 <div id="toast" class="toast" role="status" hidden></div>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-store" viewBox="0 0 24 24"><path d="M4 9l1-5h14l1 5M4 9v11h16V9M4 9c0 2 4 2 4 0 0 2 4 2 4 0 0 2 4 2 4 0 0 2 4 2 4 0M10 20v-5h4v5"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></symbol>
+  <symbol id="i-cam" viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/></symbol>
+  <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12h4l2-6 4 12 2-6h6"/></symbol>
+  <symbol id="i-note" viewBox="0 0 24 24"><path d="M5 3h14v18H5zM8 8h8M8 12h8M8 16h5"/></symbol>
   <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11 12 4l9 7M5 10v10h14V10M10 20v-6h4v6"/></symbol>
   <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6h6l2 2h10v11H3z"/></symbol>
   <symbol id="i-newfolder" viewBox="0 0 24 24"><path d="M3 6h6l2 2h10v11H3zM12 11v5M9.5 13.5h5"/></symbol>
@@ -194,6 +201,7 @@
 <script src="/files.js"></script>
 <script src="/servers.js"></script>
 <script src="/ai.js"></script>
+<script src="/apps.js"></script>
 <script>start()</script>
 </body>
 </html>

@@ -66,6 +66,7 @@ class MainActivity : Activity() {
     private val ticker = object : Runnable {
         override fun run() {
             refresh()
+            askCamera()
             handler.postDelayed(this, 2000)
         }
     }
@@ -205,6 +206,16 @@ class MainActivity : Activity() {
             addView(home)
         }
         setContentView(root)
+    }
+
+    private var cameraAsked = false
+    /** A câmera IP só funciona com a permissão: pede uma vez, na tela do app, quando o módulo está ligado. */
+    private fun askCamera() {
+        if (cameraAsked || Build.VERSION.SDK_INT < 23) return
+        if (Modules.enabled(this, "cam") && !Cam.granted(this)) {
+            cameraAsked = true
+            requestPermissions(arrayOf(android.Manifest.permission.CAMERA), 77)
+        }
     }
 
     override fun onResume() {

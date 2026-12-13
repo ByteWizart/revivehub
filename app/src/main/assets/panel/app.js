@@ -208,6 +208,7 @@ function enter() {
   $('#pin').value = '';
   $('#loginErr').textContent = '';
   refresh().catch(() => {});
+  appsEnter();
   go(view);
 }
 
@@ -216,6 +217,7 @@ async function start() {
   filesInit();
   serversInit();
   aiInit();
+  appsInit();
   $('#loginForm').onsubmit = e => {
     e.preventDefault();
     login($('#pin').value).then(enter, err => { $('#loginErr').textContent = err.message; });
@@ -235,5 +237,6 @@ async function start() {
     if (tick % 2 === 0 && (view === 'home' || view === 'settings')) refresh().catch(() => {});
     serversTick(tick);
     aiTick(tick);
+    appsTick(tick);
   }, 2000);
 }

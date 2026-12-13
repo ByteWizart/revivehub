@@ -55,7 +55,7 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
             when (uri) {
                 "/", "/index.html" -> return asset("index.html", "text/html; charset=utf-8")
                 "/app.css" -> return asset("app.css", "text/css; charset=utf-8")
-                "/app.js", "/files.js", "/servers.js", "/ai.js" -> return asset(uri.substring(1), "text/javascript; charset=utf-8")
+                "/app.js", "/files.js", "/servers.js", "/ai.js", "/apps.js" -> return asset(uri.substring(1), "text/javascript; charset=utf-8")
                 "/logo.png" -> return asset("logo.png", "image/png")
             }
         }
@@ -66,6 +66,12 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
             uri == "/api/status" && s.method == Method.GET -> json(200, status())
             uri == "/api/config" && s.method == Method.POST -> { saveConfig(body(s)); json(200, status()) }
             uri == "/api/files" || uri.startsWith("/api/files/") -> files(s, uri)
+            uri == "/api/app/cam/snapshot" && s.method == Method.GET -> {
+                val jpg = Cam.latest
+                if (jpg == null) json(404, err("sem imagem"))
+                else newFixedLengthResponse(Response.Status.OK, "image/jpeg", ByteArrayInputStream(jpg), jpg.size.toLong()).also { it.addHeader("Cache-Control", "no-store") }
+            }
+            uri.startsWith("/api/app/") -> { val r = AppsApi.handle(ctx, s.method.name, uri.removePrefix("/api/app/"), { body(s) }); json(r.first, r.second) }
             uri.startsWith("/api/mc/") -> minecraft(s, Mc, uri.removePrefix("/api/mc/"))
             uri == "/api/ai/chat" && s.method == Method.POST -> proxyAi(s, "/v1/chat/completions")
             uri.startsWith("/api/ai/") -> { val r = AiApi.handle(s.method.name, uri, s.parameters, cfg) { body(s) }; json(r.first, r.second) }
@@ -119,7 +125,7 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
 
     private val tokenInQuery = setOf(
         "/api/files/download", "/api/files/preview", "/api/files/thumb", "/api/files/zip",
-        "/api/mc/backups/download"
+        "/api/mc/backups/download", "/api/app/cam/snapshot"
     )
 
     private fun authorized(s: IHTTPSession): Boolean {
