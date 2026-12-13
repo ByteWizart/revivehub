@@ -41,6 +41,12 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
             m == "text/css; charset=utf-8" || m == "text/javascript; charset=utf-8"
     }
 
+    /** Sem o algoritmo de Nagle: cada pedaço de vídeo sai na hora, em vez de esperar até 40 ms por confirmação. */
+    override fun createClientHandler(finalAccept: java.net.Socket, inputStream: InputStream): ClientHandler {
+        try { finalAccept.tcpNoDelay = true } catch (_: Exception) {}
+        return super.createClientHandler(finalAccept, inputStream)
+    }
+
     override fun serve(s: IHTTPSession): Response {
         return try {
             route(s)

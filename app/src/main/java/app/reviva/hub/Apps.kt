@@ -337,7 +337,7 @@ object AppsApi {
             "site/status" -> Pair(200, JSONObject().put("running", SiteHost.running()).put("port", SiteHost.port(ctx))
                 .put("url", "http://" + SystemStats.localIp() + ":" + SiteHost.port(ctx)).put("error", SiteHost.error))
             "cam/status" -> Pair(200, JSONObject().put("running", Cam.running).put("error", Cam.error).put("granted", Cam.granted(ctx))
-                .put("rotation", Cam.rotation).put("front", Cam.front).put("fresh", System.currentTimeMillis() - Cam.lastAt < 3000))
+                .put("rotation", Cam.rotation).put("front", Cam.front).put("fps", Cam.fps).put("size", Cam.sizeText).put("fresh", System.currentTimeMillis() - Cam.lastAt < 3000))
             "net/status" -> Pair(200, NetMon.status())
             "dl/list" -> Pair(200, JSONObject().put("items", Dl.list()))
             "notes" -> Pair(200, JSONObject().put("text", File(ctx.filesDir, "notes.txt").takeIf { it.isFile }?.readText() ?: ""))

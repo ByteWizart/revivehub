@@ -145,7 +145,7 @@ async function loadSite() {
 
 async function loadCam() {
   const s = await appGet('cam/status'), c = APPS.cam;
-  c.camMsg.textContent = s.running ? (s.fresh ? 'Ao vivo' : 'Ligando…') + (s.error ? ' · ' + s.error : '') : (s.error || (s.granted ? 'Desligada.' : 'Sem permissão da câmera: abra o app CellHost no celular para conceder.'));
+  c.camMsg.textContent = s.running ? (s.fresh ? 'Ao vivo · ' + s.size + ' · ' + s.fps + ' quadros/s' : 'Ligando…') + (s.error ? ' · ' + s.error : '') : (s.error || (s.granted ? 'Desligada.' : 'Sem permissão da câmera: abra o app CellHost no celular para conceder.'));
   if (c.rot() == null) c.setRot(s.rotation || 0);
   applyRot();
   c.live = s.running;
