@@ -85,6 +85,7 @@ function appsInit() {
   const nt = el('textarea', { style: 'width:100%;min-height:50vh;user-select:text', spellcheck: false });
   notes.append(el('div', { className: 'panel' }, nt, el('div', { className: 'row end' }, btn('Copiar', '', () => copy(nt.value)), btn('Salvar', 'primary', () => appPost('notes', { text: nt.value }).then(() => toast('Notas salvas'))))));
   APPS.notes = { nt };
+  appsInit2();
   views.notes = () => appGet('notes').then(j => { if (document.activeElement !== nt) nt.value = j.text; });
 }
 
@@ -101,8 +102,8 @@ async function loadStore() {
   renderStore();
 }
 
-const HUES = { mc: 140, ai: 280, site: 205, cam: 350, net: 170, dl: 35, notes: 55 };
-const CATS = { mc: 'Jogos', ai: 'Inteligência', site: 'Rede', cam: 'Segurança', net: 'Rede', dl: 'Utilidades', notes: 'Utilidades' };
+const HUES = { mc: 140, ai: 280, site: 205, cam: 350, net: 170, dl: 35, notes: 55, share: 195, media: 320, todo: 100, stats: 230, speed: 45, find: 10 };
+const CATS = { mc: 'Jogos', ai: 'Inteligência', site: 'Rede', cam: 'Segurança', net: 'Rede', dl: 'Utilidades', notes: 'Utilidades', share: 'Arquivos', media: 'Arquivos', todo: 'Utilidades', stats: 'Sistema', speed: 'Rede', find: 'Sistema' };
 let storeQ = '', storeOnly = false;
 
 function renderStore() {
@@ -180,9 +181,139 @@ async function loadDl() {
 function appsTick(tick) {
   // Ao sair da aba da câmera, fecha a conexão do vídeo; ao voltar, abre de novo.
   if (view !== 'cam' && APPS.cam && APPS.cam.streaming) { APPS.cam.streaming = false; APPS.cam.img.removeAttribute('src'); }
+  if (view === 'stats' && tick % 5 === 0 && APPS.stats) APPS.stats().catch(() => {});
   if (tick % 2 === 0) {
     if (view === 'cam') loadCam().catch(() => {});
     if (view === 'net') loadNet().catch(() => {});
     if (view === 'dl') loadDl().catch(() => {});
   }
+}
+
+// ---------- apps extras ----------
+const mediaKind = n => /\.(mp3|m4a|ogg|wav|flac|aac|opus)$/i.test(n) ? 'audio' : /\.(mp4|webm|mkv|mov|m4v|3gp)$/i.test(n) ? 'video' : /\.(jpe?g|png|gif|webp|bmp)$/i.test(n) ? 'image' : '';
+const joinPath = (a, b) => a ? a + '/' + b : b;
+
+/** Navegador de pastas simples: mostra pastas e os arquivos que passam em [accept]; [action] cria o botão de cada arquivo. */
+function miniBrowser(accept, action) {
+  const box = el('div'), crumb = el('p', { className: 'muted' }), list = el('div', { className: 'records' });
+  let path = '';
+  async function open(p) {
+    path = p;
+    crumb.textContent = 'Pasta: /' + p;
+    const j = await api('/api/files?path=' + encodeURIComponent(p));
+    const rows = [];
+    if (p) rows.push(el('div', null, el('button', { className: 'btn', textContent: '⬆ Voltar', onclick: () => open(p.split('/').slice(0, -1).join('/')) })));
+    j.items.forEach(x => {
+      if (x.dir) rows.push(el('div', null, icon('folder'), el('button', { className: 'link grow', textContent: x.name, style: 'text-align:left', onclick: () => open(joinPath(p, x.name)) })));
+      else if (accept(x.name)) rows.push(el('div', null, el('span', { className: 'grow', textContent: x.name }), el('span', { className: 'muted', textContent: size(x.size) }), action(joinPath(p, x.name), x)));
+    });
+    list.replaceChildren(...(rows.length ? rows : [el('p', { className: 'muted', textContent: 'Nada aqui.' })]));
+  }
+  box.append(crumb, list);
+  return { box, open: () => open(path) };
+}
+
+function appsInit2() {
+  // Compartilhar arquivos
+  const share = section('share', 'Compartilhar arquivos', 'Links temporários para baixar um arquivo, sem PIN. Funcionam para quem estiver na mesma rede.');
+  const hours = el('select', null, ...[[1, '1 hora'], [24, '1 dia'], [168, '7 dias'], [720, '30 dias']].map(([v, t]) => el('option', { value: v, textContent: t })));
+  hours.value = 24;
+  const links = el('div', { className: 'records' });
+  const picker = miniBrowser(() => true, p => btn('Gerar link', 'primary', () => appPost('share/create', { path: p, hours: +hours.value }).then(j => {
+    const url = location.origin + '/s/' + j.token; copy(url); loadLinks();
+  })));
+  const loadLinks = async () => {
+    const j = await appGet('share/list');
+    links.replaceChildren(...(j.links.length ? j.links.map(l => el('div', null,
+      el('span', { className: 'grow' }, el('b', { textContent: l.name }), el('br'), el('span', { className: 'muted', textContent: 'vale até ' + date(l.exp) })),
+      btn('Copiar link', '', () => copy(location.origin + '/s/' + l.token)),
+      btn('Cancelar', 'danger', () => appPost('share/delete', { token: l.token }).then(loadLinks))))
+      : [el('p', { className: 'muted', textContent: 'Nenhum link ativo.' })]));
+  };
+  share.append(el('div', { className: 'panel' }, el('h2', { textContent: 'Links ativos' }), links),
+    el('div', { className: 'panel' }, el('div', { className: 'row' }, el('label', { style: 'margin:0' }, 'Validade do novo link', hours)), picker.box));
+  views.share = () => { loadLinks(); picker.open(); };
+
+  // Mídia
+  const media = section('media', 'Mídia', 'Escolha uma música, vídeo ou foto das suas pastas.');
+  const stage = el('div', { className: 'panel', hidden: true });
+  let queue = [], qi = -1;
+  const play = (p, kind) => {
+    stage.hidden = false;
+    const src = fileUrl('preview', p), title = el('b', { textContent: p.split('/').pop() });
+    let node;
+    if (kind === 'image') node = el('img', { src, style: 'max-width:100%;border-radius:10px;display:block;margin:8px auto' });
+    else { node = el(kind, { src, controls: true, autoplay: true, style: 'width:100%;margin-top:8px' + (kind === 'video' ? ';max-height:70vh;background:#000' : '') });
+      node.onended = () => { if (kind === 'audio' && qi + 1 < queue.length) { qi++; play(queue[qi], 'audio'); } }; }
+    stage.replaceChildren(title, node);
+    stage.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  };
+  const mb = miniBrowser(mediaKind, (p, x) => { const k = mediaKind(x.name); return btn(k === 'image' ? 'Ver' : 'Tocar', 'primary', () => {
+    queue = [...document.querySelectorAll('#mediaList .records span.grow')].map(s => joinPath(mbPath(), s.textContent)).filter(q => mediaKind(q) === 'audio');
+    qi = queue.indexOf(p); play(p, k); }); });
+  const mbPath = () => (mb.box.firstChild.textContent || '').replace('Pasta: /', '');
+  mb.box.id = 'mediaList';
+  media.append(stage, el('div', { className: 'panel' }, mb.box));
+  views.media = () => mb.open();
+
+  // Tarefas
+  const todo = section('todo', 'Tarefas', 'Marque o que já foi feito. Tudo é salvo na hora.');
+  const tIn = el('input', { className: 'grow', placeholder: 'Nova tarefa…' }), tList = el('div', { className: 'records' });
+  let items = [];
+  const saveTodo = () => appPost('todo', { items }).then(drawTodo);
+  const drawTodo = () => tList.replaceChildren(...(items.length ? items.map((x, i) => el('div', null,
+    el('input', { type: 'checkbox', checked: !!x.d, onchange: e => { x.d = e.target.checked; saveTodo(); } }),
+    el('span', { className: 'grow', textContent: x.t, style: x.d ? 'text-decoration:line-through;opacity:.55' : '' }),
+    btn('Remover', 'danger', () => { items.splice(i, 1); saveTodo(); }))) : [el('p', { className: 'muted', textContent: 'Nenhuma tarefa.' })]));
+  todo.append(el('div', { className: 'panel' }, el('form', { className: 'row', onsubmit: e => { e.preventDefault(); const t = tIn.value.trim(); if (t) { items.unshift({ t, d: false }); tIn.value = ''; saveTodo(); } } }, tIn, el('button', { className: 'btn primary', textContent: 'Adicionar' })), tList));
+  views.todo = () => appGet('todo').then(j => { items = j.items; drawTodo(); });
+
+  // Estatísticas
+  const stats = section('stats', 'Estatísticas', 'Últimas 24 horas, uma medida por minuto (começa a contar quando o módulo é ligado).');
+  const charts = el('div', { className: 'app-grid' });
+  stats.append(charts);
+  const chart = (title, vals, unit, fixedMax) => {
+    const W = 300, H = 90, max = fixedMax || Math.max(1, ...vals), min = fixedMax ? 0 : Math.min(...vals, max);
+    const pts = vals.map((v, i) => (vals.length > 1 ? i * W / (vals.length - 1) : 0).toFixed(1) + ',' + (H - (v - min) / ((max - min) || 1) * (H - 8) - 4).toFixed(1)).join(' ');
+    const last = vals.length ? vals[vals.length - 1] : '—';
+    const box = el('div', { className: 'panel', style: 'margin:0' }, el('div', { className: 'row' }, el('b', { className: 'grow', textContent: title }), el('span', { textContent: last + (vals.length ? unit : '') })));
+    box.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:90px;stroke:var(--accent);fill:none;stroke-width:2"><polyline points="' + pts + '"/></svg>');
+    return box;
+  };
+  views.stats = async () => {
+    const d = await appGet('stats');
+    charts.replaceChildren(chart('Memória livre', d.ram, ' MB'), chart('Temperatura', d.temp, ' °C'), chart('Bateria', d.bat, '%', 100), chart('CPU do hub', d.cpu, '%', 100));
+  };
+  APPS.stats = views.stats;
+
+  // Teste de velocidade
+  const speed = section('speed', 'Teste de velocidade', 'Mede a conexão entre este aparelho e o celular (Wi-Fi da sua casa), não a internet.');
+  const sOut = el('p', { style: 'font-size:22px;font-weight:700' });
+  const sBtn = btn('Iniciar teste', 'primary', async () => {
+    sBtn.disabled = true;
+    try {
+      sOut.textContent = 'Baixando…';
+      let t0 = performance.now(), got = 0;
+      const r = await fetch('/api/app/speed/down?mb=20', { headers: { Authorization: 'Bearer ' + token } });
+      const rd = r.body.getReader();
+      for (;;) { const { done, value } = await rd.read(); if (done) break; got += value.length; }
+      const down = got * 8 / 1e6 / ((performance.now() - t0) / 1000);
+      sOut.textContent = 'Download: ' + down.toFixed(1) + ' Mbps · enviando…';
+      const blob = new Blob([new Uint8Array(10 * 1048576)]);
+      t0 = performance.now();
+      await fetch('/api/app/speed/up', { method: 'POST', headers: { Authorization: 'Bearer ' + token }, body: blob });
+      const up = blob.size * 8 / 1e6 / ((performance.now() - t0) / 1000);
+      sOut.textContent = 'Download: ' + down.toFixed(1) + ' Mbps · Envio: ' + up.toFixed(1) + ' Mbps';
+    } catch (e) { sOut.textContent = 'Falhou: ' + e.message; }
+    sBtn.disabled = false;
+  });
+  speed.append(el('div', { className: 'panel' }, sOut, sBtn));
+
+  // Achar meu celular
+  const find = section('find', 'Achar meu celular', 'Toca o alarme no volume máximo (o volume volta ao normal depois).');
+  const fSec = el('select', null, ...[[15, '15 segundos'], [30, '30 segundos'], [120, '2 minutos']].map(([v, t]) => el('option', { value: v, textContent: t })));
+  const fMsg = el('p', { className: 'muted' });
+  const loadFind = () => appGet('find/status').then(j => { fMsg.textContent = j.ringing ? 'Tocando agora…' : 'Silencioso.'; });
+  find.append(el('div', { className: 'panel' }, fMsg, el('div', { className: 'row' }, fSec, btn('Tocar alarme', 'primary', () => appPost('find/ring', { seconds: +fSec.value }).then(loadFind)), btn('Parar', '', () => appPost('find/stop').then(loadFind)))));
+  views.find = loadFind;
 }

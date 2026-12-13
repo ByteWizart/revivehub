@@ -30,6 +30,12 @@ object Modules {
         Def("cam", "Câmera IP", "Usa a câmera do celular como câmera de vigilância, com imagem ao vivo no painel.", "cam", false),
         Def("net", "Monitor de rede", "Verifica aparelhos e sites, avisa quando caem e liga PCs por Wake-on-LAN.", "pulse", false),
         Def("dl", "Baixador remoto", "Cole um link no painel e o celular baixa direto para a pasta Downloads.", "download", false),
+        Def("share", "Compartilhar arquivos", "Gera links temporários para baixar um arquivo sem PIN, na sua rede.", "link", false),
+        Def("media", "Mídia", "Toca músicas, vídeos e fotos das suas pastas direto no navegador.", "play", false),
+        Def("todo", "Tarefas", "Lista de tarefas compartilhada entre seus aparelhos.", "check", false),
+        Def("stats", "Estatísticas", "Gráficos de memória, temperatura, bateria e CPU das últimas 24 horas.", "chart", false),
+        Def("speed", "Teste de velocidade", "Mede a velocidade do Wi-Fi entre o seu aparelho e o celular.", "bolt", false),
+        Def("find", "Achar meu celular", "Toca o alarme no volume máximo para você encontrar o aparelho.", "bell", false),
         Def("notes", "Notas", "Um bloco de texto compartilhado entre todos os seus aparelhos.", "note", false)
     )
 
@@ -43,6 +49,8 @@ object Modules {
             "site" -> if (on) SiteHost.start(ctx) else SiteHost.stop()
             "cam" -> if (!on) Cam.stop()
             "net" -> if (on) NetMon.start(ctx) else NetMon.stop()
+            "stats" -> if (on) Stats.start(ctx) else Stats.stop()
+            "find" -> if (!on) FindPhone.stop(ctx)
         }
     }
 
@@ -56,10 +64,11 @@ object Modules {
     fun boot(ctx: Context) {
         if (enabled(ctx, "site")) SiteHost.start(ctx)
         if (enabled(ctx, "net")) NetMon.start(ctx)
+        if (enabled(ctx, "stats")) Stats.start(ctx)
     }
 
     fun shutdown() {
-        SiteHost.stop(); NetMon.stop(); Cam.stop()
+        SiteHost.stop(); NetMon.stop(); Cam.stop(); Stats.stop()
     }
 }
 
@@ -340,6 +349,10 @@ object AppsApi {
                 .put("rotation", Cam.rotation).put("front", Cam.front).put("fps", Cam.fps).put("size", Cam.sizeText).put("fresh", System.currentTimeMillis() - Cam.lastAt < 3000))
             "net/status" -> Pair(200, NetMon.status())
             "dl/list" -> Pair(200, JSONObject().put("items", Dl.list()))
+            "share/list" -> Pair(200, JSONObject().put("links", Share.list(ctx)))
+            "stats" -> Pair(200, Stats.data())
+            "find/status" -> Pair(200, JSONObject().put("ringing", FindPhone.ringing))
+            "todo" -> Pair(200, JSONObject().put("items", try { JSONArray(File(ctx.filesDir, "todo.json").takeIf { it.isFile }?.readText() ?: "[]") } catch (_: Exception) { JSONArray() }))
             "notes" -> Pair(200, JSONObject().put("text", File(ctx.filesDir, "notes.txt").takeIf { it.isFile }?.readText() ?: ""))
             else -> Pair(404, err("não encontrado"))
         }
@@ -360,6 +373,16 @@ object AppsApi {
             "net/wol/remove" -> { NetMon.removeWol(b.optString("mac")); Pair(200, ok()) }
             "dl/add" -> { Dl.add(ctx, b.optString("url")); Pair(200, ok()) }
             "dl/clear" -> { Dl.clearFinished(); Pair(200, ok()) }
+            "share/create" -> Pair(200, Share.create(ctx, b.optString("path"), b.optInt("hours", 24)))
+            "share/delete" -> { Share.delete(ctx, b.optString("token")); Pair(200, ok()) }
+            "find/ring" -> { FindPhone.start(ctx, b.optInt("seconds", 30)); Pair(200, ok()) }
+            "find/stop" -> { FindPhone.stop(ctx); Pair(200, ok()) }
+            "todo" -> {
+                val items = b.optJSONArray("items") ?: JSONArray()
+                if (items.length() > 500) throw Exception("limite de 500 tarefas")
+                File(ctx.filesDir, "todo.json").writeText(items.toString())
+                Pair(200, ok())
+            }
             "notes" -> {
                 val t = b.optString("text")
                 if (t.length > 200_000) throw Exception("texto grande demais")

@@ -65,6 +65,11 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
                 "/logo.png" -> return asset("logo.png", "image/png")
             }
         }
+        if (uri.startsWith("/s/") && s.method == Method.GET && Modules.enabled(ctx, "share")) {
+            val f = Share.file(ctx, uri.removePrefix("/s/"))
+                ?: return newFixedLengthResponse(Response.Status.NOT_FOUND, "text/plain; charset=utf-8", "Link inválido ou expirado")
+            return serveFile(s, f, "application/octet-stream", true)
+        }
         if (uri == "/v1" || uri.startsWith("/v1/")) return proxyV1(s, uri)
         if (uri == "/api/login" && s.method == Method.POST) return login(s)
         if (!authorized(s)) return json(401, err("não autorizado"))
@@ -76,6 +81,16 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
                 val jpg = Cam.latest
                 if (jpg == null) json(404, err("sem imagem"))
                 else newFixedLengthResponse(Response.Status.OK, "image/jpeg", ByteArrayInputStream(jpg), jpg.size.toLong()).also { it.addHeader("Cache-Control", "no-store") }
+            }
+            uri == "/api/app/speed/down" && s.method == Method.GET -> {
+                val mb = (param(s, "mb").toLongOrNull() ?: 10L).coerceIn(1, 100)
+                newFixedLengthResponse(Response.Status.OK, "application/octet-stream", ZeroStream(mb * 1048576L), mb * 1048576L).also { it.addHeader("Cache-Control", "no-store") }
+            }
+            uri == "/api/app/speed/up" && s.method == Method.POST -> {
+                var left = minOf(length(s), 100L * 1048576L)
+                val buf = ByteArray(65536)
+                while (left > 0) { val n = s.inputStream.read(buf, 0, minOf(left, buf.size.toLong()).toInt()); if (n < 0) break; left -= n }
+                json(200, JSONObject().put("ok", true))
             }
             uri == "/api/app/cam/stream" && s.method == Method.GET ->
                 newChunkedResponse(Response.Status.OK, "multipart/x-mixed-replace; boundary=frame", MjpegStream()).also { it.addHeader("Cache-Control", "no-store") }
