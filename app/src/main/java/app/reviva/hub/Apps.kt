@@ -320,7 +320,7 @@ object Dl {
     }
 }
 
-/** Rotas /api/app/*: loja, site, câmera, monitor, baixador e notas. */
+/** Rotas da API de apps (loja, site, câmera, monitor, baixador e notas). */
 object AppsApi {
     private fun err(m: String) = JSONObject().put("erro", m)
     private fun ok() = JSONObject().put("ok", true)
