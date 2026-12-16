@@ -27,6 +27,7 @@
     <button data-view="home"><svg><use href="#i-home"/></svg><span>Início</span></button>
     <button data-view="files"><svg><use href="#i-folder"/></svg><span>Arquivos</span></button>
     <button data-view="mc"><svg><use href="#i-cube"/></svg><span>Minecraft</span></button>
+    <button data-view="net"><svg><use href="#i-net"/></svg><span>Rede</span></button>
     <button data-view="settings"><svg><use href="#i-gear"/></svg><span>Ajustes</span></button>
     <div class="side-foot"><span id="hubState" class="tag">…</span><button id="logout" class="link">Sair</button></div>
   </nav>
@@ -46,6 +47,12 @@
         <button class="service" data-go="files"><svg><use href="#i-folder"/></svg><span><b>Arquivos</b><small id="svFiles">—</small></span></button>
         <button class="service" data-go="mc"><svg><use href="#i-cube"/></svg><span><b>Minecraft</b><small id="svMc">—</small></span></button>
       </div>
+    </section>
+
+    <!-- REDE DE CELULARES -->
+    <section data-page="net" hidden>
+      <header class="page-head"><div><h1>Rede de celulares</h1><p class="muted">Divida o servidor entre vários celulares: cada um roda um servidor e os jogadores passam de um para o outro.</p></div></header>
+      <div id="clusterRoot"></div>
     </section>
 
     <!-- ARQUIVOS -->
@@ -106,9 +113,9 @@
           <label class="switch"><input type="checkbox" data-cfg="mcAutoStart">Iniciar o Minecraft com o hub</label>
           <label class="switch"><input type="checkbox" id="cFiles">Servidor de arquivos ligado</label>
         </div>
-        <div class="panel"><h2>Acesso pela internet</h2>
+        <div class="panel"><h2>Acesso de fora da rede</h2>
           <label class="switch"><input type="checkbox" id="rOn">Acesso de fora da rede</label>
-          <p class="muted">Sem conta e sem abrir porta no roteador. Libera o painel e o Minecraft que estiver ligado. O link muda quando o túnel reconecta.</p>
+          <p class="muted">Sem conta e sem abrir porta no roteador. Libera o painel e o Minecraft. Se o endereço mudar quando o túnel reconectar, o novo aparece aqui.</p>
           <p><code id="rUrl">Desativado</code></p><p class="muted" id="rMsg"></p>
           <button class="btn" id="rCopy">Copiar link</button>
         </div>
@@ -122,6 +129,7 @@
 <div id="toast" class="toast" role="status" hidden></div>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-net" viewBox="0 0 24 24"><path d="M12 5v5M12 10l-6 5M12 10l6 5M10 3h4v4h-4zM3 15h6v5H3zM15 15h6v5h-6z"/></symbol>
   <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11 12 4l9 7M5 10v10h14V10M10 20v-6h4v6"/></symbol>
   <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6h6l2 2h10v11H3z"/></symbol>
   <symbol id="i-newfolder" viewBox="0 0 24 24"><path d="M3 6h6l2 2h10v11H3zM12 11v5M9.5 13.5h5"/></symbol>
@@ -145,6 +153,7 @@
 <script src="/app.js"></script>
 <script src="/files.js"></script>
 <script src="/servers.js"></script>
+<script src="/cluster.js"></script>
 <script>start()</script>
 </body>
 </html>

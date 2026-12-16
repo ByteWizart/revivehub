@@ -61,16 +61,22 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
             when (uri) {
                 "/", "/index.html" -> return asset("index.html", "text/html; charset=utf-8")
                 "/app.css" -> return asset("app.css", "text/css; charset=utf-8")
-                "/app.js", "/files.js", "/servers.js" -> return asset(uri.substring(1), "text/javascript; charset=utf-8")
+                "/app.js", "/files.js", "/servers.js", "/cluster.js" -> return asset(uri.substring(1), "text/javascript; charset=utf-8")
                 "/logo.png" -> return asset("logo.png", "image/png")
             }
         }
         if (uri == "/api/login" && s.method == Method.POST) return login(s)
+        if (uri == "/api/cluster/join" && s.method == Method.POST) {
+            val b = body(s)
+            return try { json(200, Cluster.acceptJoin(b.optString("code"), b.optString("name"), s.remoteIpAddress ?: "", b.optInt("port"))) }
+            catch (e: Exception) { json(400, err(e.message ?: "erro")) }
+        }
         if (!authorized(s)) return json(401, err("não autorizado"))
         return when {
             uri == "/api/status" && s.method == Method.GET -> json(200, status())
             uri == "/api/config" && s.method == Method.POST -> { saveConfig(body(s)); json(200, status()) }
             uri == "/api/files" || uri.startsWith("/api/files/") -> files(s, uri)
+            uri.startsWith("/api/cluster/") -> { val r = Cluster.handle(s.method.name, uri.removePrefix("/api/cluster/"), s.parameters) { body(s) }; json(r.first, r.second) }
             uri.startsWith("/api/mc/") -> minecraft(s, Mc, uri.removePrefix("/api/mc/"))
             else -> json(404, err("não encontrado"))
         }

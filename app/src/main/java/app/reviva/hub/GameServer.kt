@@ -458,6 +458,36 @@ class GameServer {
         if (state == McState.RUNNING) restartNeeded = true
     }
 
+    // ---------- rede de celulares ----------
+    /** Liga ou desliga o encaminhamento do Velocity neste Paper (o proxy cuida do login dos jogadores). */
+    fun setVelocity(enable: Boolean, secret: String) {
+        dir.mkdirs()
+        val p = loadProps()
+        p.setProperty("online-mode", if (enable) "false" else "true")
+        saveProps(p)
+        val f = File(dir, "config/paper-global.yml")
+        if (!f.isFile) {
+            if (enable) {
+                f.parentFile?.mkdirs()
+                f.writeText("proxies:\n  velocity:\n    enabled: true\n    online-mode: true\n    secret: \"$secret\"\n")
+            }
+        } else {
+            yamlSet(f, listOf("proxies", "velocity", "enabled"), enable.toString())
+            if (enable) {
+                yamlSet(f, listOf("proxies", "velocity", "online-mode"), "true")
+                yamlSet(f, listOf("proxies", "velocity", "secret"), "\"$secret\"")
+            }
+        }
+        if (state == McState.RUNNING) restartNeeded = true
+    }
+
+    fun setPort(port: Int) {
+        val p = loadProps()
+        p.setProperty("server-port", port.toString())
+        saveProps(p)
+        if (state == McState.RUNNING) restartNeeded = true
+    }
+
     // ---------- otimização (deixar o Paper mais leve) ----------
     /** Troca o valor de uma chave de um YAML pelo caminho, mantendo comentários e o resto do arquivo. */
     private fun yamlSet(f: File, path: List<String>, value: String): Boolean {

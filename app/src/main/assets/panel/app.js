@@ -140,13 +140,14 @@ function renderStatus(s) {
   tag($('#hubState'), s.paused ? 'Pausado' : 'Online', s.paused ? 'warn' : 'ok');
   $('#device').textContent = s.device + ' · Android ' + s.android + ' · ' + s.ip;
   const meter = (id, pct) => { $(id).style.width = Math.max(0, Math.min(100, pct)) + '%'; };
-  $('#sRam').textContent = gb(s.ramFreeMb) + ' de ' + gb(s.ramTotalMb);
+  const stat = (id, main, sub) => { $(id).replaceChildren(main, sub ? el('small', { textContent: sub }) : ''); };
+  stat('#sRam', gb(s.ramFreeMb), 'de ' + gb(s.ramTotalMb));
   meter('#mRam', s.ramFreeMb * 100 / s.ramTotalMb);
-  $('#sDisk').textContent = gb(s.diskFreeMb) + ' de ' + gb(s.diskTotalMb);
+  stat('#sDisk', gb(s.diskFreeMb), 'de ' + gb(s.diskTotalMb));
   meter('#mDisk', s.diskFreeMb * 100 / s.diskTotalMb);
-  $('#sBat').textContent = s.battery.level + '%' + (s.battery.charging ? ' · carregando' : '');
+  stat('#sBat', s.battery.level + '%', s.battery.charging ? 'carregando' : 'na bateria');
   meter('#mBat', s.battery.level);
-  $('#sTemp').textContent = s.battery.tempC + ' °C';
+  stat('#sTemp', s.battery.tempC + ' °C', 'limite ' + s.config.tempLimitC + ' °C');
   meter('#mTemp', s.battery.tempC * 100 / s.config.tempLimitC);
   $('#svFiles').textContent = s.filesEnabled ? 'ligado' : 'desligado';
   $('#svMc').textContent = 'Java · ' + s.services.mc.label;
@@ -214,6 +215,7 @@ async function start() {
   wireCommon();
   filesInit();
   serversInit();
+  clusterInit();
   $('#loginForm').onsubmit = e => {
     e.preventDefault();
     login($('#pin').value).then(enter, err => { $('#loginErr').textContent = err.message; });
@@ -232,5 +234,6 @@ async function start() {
     tick++;
     if (tick % 2 === 0 && (view === 'home' || view === 'settings')) refresh().catch(() => {});
     serversTick(tick);
+    clusterTick(tick);
   }, 2000);
 }

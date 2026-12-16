@@ -7,29 +7,14 @@ const choices = (values, labels) => values.map((v, i) => [v, labels[i]]);
 const DIFFS_J = choices(['peaceful', 'easy', 'normal', 'hard'], NUM);
 const MODES_J = choices(['survival', 'creative', 'adventure', 'spectator'], MODES);
 const SECTIONS_JAVA = [
-  ['Servidor', [['motd', 'Nome do servidor (MOTD)'], ['max-players', 'Máximo de jogadores', 'number'], ['server-ip', 'Endereço de escuta (vazio = todos)'],
-    ['server-port', 'Porta TCP', 'number'], ['online-mode', 'Só contas originais', 'check'], ['enforce-secure-profile', 'Exigir perfil seguro (chat assinado)', 'check'],
-    ['accepts-transfers', 'Aceitar transferências', 'check'], ['enable-status', 'Aparecer na lista de servidores', 'check'], ['hide-online-players', 'Esconder lista de jogadores', 'check'],
-    ['log-ips', 'Registrar IPs no log', 'check'], ['prevent-proxy-connections', 'Bloquear proxies', 'check']]],
-  ['Mundo', [['level-name', 'Nome da pasta do mundo'], ['level-seed', 'Semente (seed)'], ['level-type', 'Tipo de mundo'], ['generator-settings', 'Ajustes do gerador'],
-    ['generate-structures', 'Gerar estruturas', 'check'], ['allow-nether', 'Permitir o Nether', 'check'], ['max-world-size', 'Tamanho máximo do mundo', 'number'],
+  ['Servidor', [['motd', 'Nome do servidor'], ['max-players', 'Máximo de jogadores', 'number'], ['online-mode', 'Só contas originais', 'check']]],
+  ['Mundo', [['level-seed', 'Semente (seed)'], ['generate-structures', 'Gerar estruturas', 'check'], ['allow-nether', 'Permitir o Nether', 'check'],
     ['spawn-protection', 'Proteção do spawn (blocos)', 'number']]],
-  ['Jogo', [['gamemode', 'Modo de jogo', MODES_J], ['force-gamemode', 'Forçar o modo de jogo ao entrar', 'check'], ['difficulty', 'Dificuldade', DIFFS_J],
-    ['hardcore', 'Hardcore', 'check'], ['pvp', 'PvP', 'check'], ['allow-flight', 'Permitir voo', 'check'], ['spawn-monsters', 'Gerar monstros', 'check'],
-    ['enable-command-block', 'Blocos de comando', 'check'], ['player-idle-timeout', 'Expulsar após inatividade (min, 0 = nunca)', 'number'],
-    ['op-permission-level', 'Nível de permissão dos operadores (1 a 4)', 'number'], ['function-permission-level', 'Nível de permissão de funções (1 a 4)', 'number']]],
-  ['Desempenho', [['view-distance', 'Distância de visão', 'number'], ['simulation-distance', 'Distância de simulação', 'number'],
-    ['entity-broadcast-range-percentage', 'Alcance de entidades (%)', 'number'], ['max-tick-time', 'Tempo máx. de tick (ms, -1 = sem limite)', 'number'],
-    ['network-compression-threshold', 'Compressão de rede (bytes)', 'number'], ['sync-chunk-writes', 'Gravação síncrona de chunks', 'check'],
-    ['region-file-compression', 'Compressão dos arquivos de região'], ['pause-when-empty-seconds', 'Pausar sem jogadores (s)', 'number'],
-    ['max-chained-neighbor-updates', 'Atualizações encadeadas máx.', 'number'], ['use-native-transport', 'Transporte nativo (Linux)', 'check'], ['rate-limit', 'Limite de pacotes por segundo', 'number']]],
-  ['Acesso', [['white-list', 'Lista de permissão', 'check'], ['enforce-whitelist', 'Expulsar quem não está na lista', 'check']]],
-  ['Pacote de recursos', [['resource-pack', 'Link do pacote'], ['resource-pack-sha1', 'SHA-1 do pacote'], ['resource-pack-id', 'ID do pacote'],
-    ['resource-pack-prompt', 'Mensagem ao jogador'], ['require-resource-pack', 'Exigir o pacote', 'check'],
-    ['initial-enabled-packs', 'Pacotes de dados ativos'], ['initial-disabled-packs', 'Pacotes de dados desativados']]],
-  ['Consulta e RCON', [['enable-query', 'Ligar consulta (query)', 'check'], ['query.port', 'Porta da consulta', 'number'], ['enable-rcon', 'Ligar RCON', 'check'],
-    ['rcon.port', 'Porta do RCON', 'number'], ['rcon.password', 'Senha do RCON', 'password'], ['broadcast-console-to-ops', 'Mostrar console aos operadores', 'check'],
-    ['broadcast-rcon-to-ops', 'Mostrar RCON aos operadores', 'check'], ['enable-jmx-monitoring', 'Monitoramento JMX', 'check']]]
+  ['Jogo', [['gamemode', 'Modo de jogo', MODES_J], ['difficulty', 'Dificuldade', DIFFS_J], ['hardcore', 'Hardcore', 'check'], ['pvp', 'PvP', 'check'],
+    ['allow-flight', 'Permitir voo', 'check'], ['spawn-monsters', 'Gerar monstros', 'check'], ['enable-command-block', 'Blocos de comando', 'check'],
+    ['force-gamemode', 'Forçar o modo de jogo ao entrar', 'check']]],
+  ['Desempenho', [['view-distance', 'Distância de visão', 'number'], ['simulation-distance', 'Distância de simulação', 'number']]],
+  ['Acesso', [['white-list', 'Só quem está na lista de permissão', 'check']]]
 ];
 class ServerPage {
   constructor(id) {
@@ -92,6 +77,8 @@ class ServerPage {
     ui.cfgList = el('select', { className: 'grow' });
     ui.cfgText = el('textarea', { className: 'console', spellcheck: false, style: 'width:100%;min-height:320px;user-select:text;white-space:pre;overflow:auto' });
     ui.adv = el('div', { className: 'columns' });
+    ui.autoBk = el('select', { title: 'Backup automático', onchange: () => act(this.base + 'settings', { autoBackupHours: +ui.autoBk.value }).then(() => toast('Salvo')) },
+      ...[[0, 'Backup automático: desligado'], [6, 'A cada 6 horas'], [12, 'A cada 12 horas'], [24, 'A cada 24 horas']].map(([v, t]) => el('option', { value: v, textContent: t })));
     ui.perfMsg = el('p', { className: 'muted' });
     ui.players2 = el('div', { className: 'row' });
     ui.backups = el('div', { className: 'records' });
@@ -116,7 +103,7 @@ class ServerPage {
         el('p', { className: 'muted', textContent: 'Edite os arquivos de configuração do servidor e dos plugins (yml, json, properties, toml…). Salvar exige reiniciar o servidor.' }),
         el('div', { className: 'row' }, ui.cfgList, btn('Abrir', '', () => this.openConfig()), btn('Salvar arquivo', 'primary', () => this.saveConfig())),
         ui.cfgText),
-      backups: el('div', null, el('div', { className: 'row' }, btn('Criar backup agora', 'primary', () => this.call('backup').then(() => setTimeout(() => this.loadBackups(), 3000)))), ui.backups),
+      backups: el('div', null, el('div', { className: 'row' }, ui.autoBk, btn('Criar backup agora', 'primary', () => this.call('backup').then(() => setTimeout(() => this.loadBackups(), 3000)))), ui.backups),
       config: el('div', null, ui.props, el('div', { className: 'row end' }, btn('Salvar configurações', 'primary', () => this.saveProps()))),
       perf: el('div', null,
         el('div', { className: 'panel' }, el('h2', { textContent: 'Deixar o servidor mais leve' }),
@@ -135,8 +122,8 @@ class ServerPage {
       advanced: el('div', null, ui.adv, el('div', { className: 'row end' }, btn('Salvar opções avançadas', 'primary', () => this.saveAdvanced()))),
       version: el('div', { className: 'panel' }, el('div', { className: 'row' }, ui.version2, ui.update, repair, reset))
     };
-    const names = { console: 'Console', players: 'Jogadores', plugins: 'Plugins', files: 'Arquivos de config', backups: 'Backups', config: 'Configurações', perf: 'Desempenho', advanced: 'Avançado', version: 'Versão' };
-    const tabs = el('div', { className: 'tabs' }, ...Object.keys(panes).map(k => {
+    const names = { console: 'Console', players: 'Jogadores', plugins: 'Plugins', backups: 'Backups', config: 'Configurações', perf: 'Desempenho', version: 'Versão' };
+    const tabs = el('div', { className: 'tabs' }, ...Object.keys(panes).filter(k => names[k]).map(k => {
       const b = el('button', { textContent: names[k], onclick: () => this.select(k) });
       b.dataset.tab = k;
       return b;
@@ -340,6 +327,7 @@ class ServerPage {
   }
 
   async loadBackups() {
+    api(this.base + 'settings').then(a => { if (document.activeElement !== this.ui.autoBk) this.ui.autoBk.value = [0, 6, 12, 24].includes(a.autoBackupHours) ? a.autoBackupHours : 0; }).catch(() => {});
     const j = await api(this.base + 'backups');
     this.records(this.ui.backups, j.backups, 'Nenhum backup ainda.', x => [
       el('button', { className: 'btn', textContent: 'Baixar', onclick: () => { location.href = this.base + 'backups/download?name=' + encodeURIComponent(x.name) + '&t=' + encodeURIComponent(token); } }),
@@ -369,11 +357,6 @@ class ServerPage {
       out.push(el('h3', { textContent: title, style: 'grid-column:1/-1;margin:14px 0 0' }));
       fields.forEach(f => out.push(field(f)));
     });
-    const extra = Object.keys(p).filter(k => !known.has(k)).sort();
-    if (extra.length) {
-      out.push(el('h3', { textContent: 'Outras propriedades', style: 'grid-column:1/-1;margin:14px 0 0' }));
-      extra.forEach(k => out.push(field([k, k])));
-    }
     this.ui.props.replaceChildren(...out);
   }
 
