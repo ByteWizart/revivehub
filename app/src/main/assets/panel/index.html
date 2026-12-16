@@ -27,9 +27,6 @@
     <button data-view="home"><svg><use href="#i-home"/></svg><span>Início</span></button>
     <button data-view="files"><svg><use href="#i-folder"/></svg><span>Arquivos</span></button>
     <button data-view="mc"><svg><use href="#i-cube"/></svg><span>Minecraft</span></button>
-    <button data-view="ai"><svg><use href="#i-spark"/></svg><span>IA</span></button>
-    <button data-view="store"><svg><use href="#i-store"/></svg><span>Loja</span></button>
-    <div id="appNav" style="display:contents"></div>
     <button data-view="settings"><svg><use href="#i-gear"/></svg><span>Ajustes</span></button>
     <div class="side-foot"><span id="hubState" class="tag">…</span><button id="logout" class="link">Sair</button></div>
   </nav>
@@ -48,7 +45,6 @@
       <div class="services">
         <button class="service" data-go="files"><svg><use href="#i-folder"/></svg><span><b>Arquivos</b><small id="svFiles">—</small></span></button>
         <button class="service" data-go="mc"><svg><use href="#i-cube"/></svg><span><b>Minecraft</b><small id="svMc">—</small></span></button>
-        <button class="service" data-go="ai"><svg><use href="#i-spark"/></svg><span><b>IA local</b><small id="svAi">—</small></span></button>
       </div>
     </section>
 
@@ -93,51 +89,6 @@
       <header class="page-head"><div><h1>Minecraft</h1><p class="muted">Servidor Java (PaperMC) com plugins.</p></div></header>
       <div id="srv-mc"></div>
     </section>
-
-    <!-- IA -->
-    <section data-page="ai" hidden>
-      <header class="page-head"><div><h1>IA local</h1><p class="muted" id="aiMsg" role="status"></p></div><span class="tag" id="aiState">—</span></header>
-      <div id="aiInstall" class="panel">
-        <h2>Instalar o motor de IA</h2>
-        <p class="muted" id="aiSupport">Roda modelos GGUF direto no celular, sem internet.</p>
-        <button class="btn primary" id="aiInstallBtn">Instalar llama.cpp</button>
-      </div>
-      <div id="aiMain" hidden>
-        <div class="tabs" id="aiTabs"><button data-tab="chat" aria-selected="true">Conversa</button><button data-tab="models">Modelos</button><button data-tab="api">API</button></div>
-        <div data-aitab="chat" class="chat">
-          <div id="aiLoadBar" class="row"><select id="aiPick" aria-label="Modelo"></select><button class="btn primary" id="aiStart">Carregar</button><button class="btn" id="aiStop">Descarregar</button></div>
-          <div id="aiChat" class="messages"><p class="empty">Carregue um modelo para conversar.</p></div>
-          <form id="aiForm" class="composer">
-            <textarea id="aiInput" rows="1" placeholder="Escreva sua mensagem" aria-label="Mensagem"></textarea>
-            <button class="btn primary" id="aiSend">Enviar</button>
-            <button type="button" class="btn danger" id="aiAbort" hidden>Parar</button>
-          </form>
-          <details class="options"><summary>Opções da conversa</summary>
-            <label>Instrução<textarea id="aiSystem" rows="2">Você é um assistente útil, claro e direto em português.</textarea></label>
-            <div class="row"><label>Criatividade<input id="aiTemp" type="number" min="0" max="1.5" step="0.1" value="0.7"></label>
-            <label>Tamanho máximo da resposta<select id="aiMax"><option>256</option><option>512</option><option selected>1024</option><option>2048</option><option>4096</option></select></label>
-            <label>Contexto<select id="aiCtx"><option>512</option><option>1024</option><option selected>2048</option><option>4096</option><option>8192</option></select></label></div>
-            <div class="row"><button type="button" class="btn" id="aiClear">Limpar conversa</button><button type="button" class="btn" id="aiExport">Exportar .md</button></div>
-          </details>
-        </div>
-        <div data-aitab="models" hidden>
-          <div class="panel"><h2>Baixar modelo</h2>
-            <div class="row"><select id="aiCatalog" class="grow" aria-label="Catálogo"></select><button class="btn primary" id="aiGet">Baixar</button></div>
-            <div class="row"><input id="aiUrl" class="grow" type="url" placeholder="Ou cole um link https://…/modelo.gguf"><button class="btn" id="aiGetUrl">Baixar link</button></div>
-          </div>
-          <h2>No aparelho</h2><div id="aiModels" class="records"></div>
-        </div>
-        <div data-aitab="api" hidden>
-          <div class="panel"><h2>API compatível com OpenAI</h2>
-            <label class="switch"><input type="checkbox" id="aiApi">Liberar na rede local</label>
-            <p>Endereço: <code id="aiApiUrl">—</code></p><p>Chave: <code id="aiApiKey">—</code></p>
-            <div class="row"><button class="btn" id="aiCopyUrl">Copiar endereço</button><button class="btn" id="aiCopyKey">Copiar chave</button><button class="btn" id="aiNewKey">Gerar nova chave</button></div>
-          </div>
-          <h2>Registro do motor</h2><pre class="console" id="aiLog"></pre>
-        </div>
-      </div>
-    </section>
-
     <!-- AJUSTES -->
     <section data-page="settings" hidden>
       <header class="page-head"><div><h1>Ajustes</h1><p class="muted">Valem para o aparelho que hospeda os serviços.</p></div></header>
@@ -153,7 +104,6 @@
           <label class="switch"><input type="checkbox" data-cfg="keepAwake">Manter CPU e Wi-Fi ativos</label>
           <label class="switch"><input type="checkbox" data-cfg="autoStartHub">Ligar o CellHost junto com o celular</label>
           <label class="switch"><input type="checkbox" data-cfg="mcAutoStart">Iniciar o Minecraft com o hub</label>
-          <label class="switch"><input type="checkbox" data-cfg="aiAutoStart">Carregar a IA com o hub</label>
           <label class="switch"><input type="checkbox" id="cFiles">Servidor de arquivos ligado</label>
         </div>
         <div class="panel"><h2>Acesso pela internet</h2>
@@ -172,17 +122,6 @@
 <div id="toast" class="toast" role="status" hidden></div>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <symbol id="i-store" viewBox="0 0 24 24"><path d="M4 9l1-5h14l1 5M4 9v11h16V9M4 9c0 2 4 2 4 0 0 2 4 2 4 0 0 2 4 2 4 0 0 2 4 2 4 0M10 20v-5h4v5"/></symbol>
-  <symbol id="i-globe" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></symbol>
-  <symbol id="i-cam" viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/></symbol>
-  <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12h4l2-6 4 12 2-6h6"/></symbol>
-  <symbol id="i-note" viewBox="0 0 24 24"><path d="M5 3h14v18H5zM8 8h8M8 12h8M8 16h5"/></symbol>
-  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.700 0l3-3a4 4 0 0 0-5.700-5.700l-1 1M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1"/></symbol>
-  <symbol id="i-play" viewBox="0 0 24 24"><path d="M5 4l14 8-14 8zM3 3v0"/></symbol>
-  <symbol id="i-check" viewBox="0 0 24 24"><path d="M4 12l5 5L20 6"/></symbol>
-  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V4M4 20h16M8 16l4-5 3 3 5-7"/></symbol>
-  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 3 5 14h6l-1 7 8-11h-6z"/></symbol>
-  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/></symbol>
   <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11 12 4l9 7M5 10v10h14V10M10 20v-6h4v6"/></symbol>
   <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6h6l2 2h10v11H3z"/></symbol>
   <symbol id="i-newfolder" viewBox="0 0 24 24"><path d="M3 6h6l2 2h10v11H3zM12 11v5M9.5 13.5h5"/></symbol>
@@ -206,8 +145,6 @@
 <script src="/app.js"></script>
 <script src="/files.js"></script>
 <script src="/servers.js"></script>
-<script src="/ai.js"></script>
-<script src="/apps.js"></script>
 <script>start()</script>
 </body>
 </html>

@@ -40,13 +40,40 @@ class GameServer {
     private val leftRe = Regex("(\\S+) left the game")
     private val ansiRe = Regex("\u001B\\[[0-9;?]*[A-Za-z]|\u001B\\][^\u0007]*\u0007|§.")
 
-    private val dir get() = File(ctx.filesDir, "minecraft")
+    /** Todo o servidor (jar, mundo, plugins, configs) fica na pasta de arquivos, dentro de "Minecraft". */
+    private val dir get() = File(FileStore(ctx).root, "Minecraft")
+    @Volatile var migrating = false
     private val prefs get() = ctx.getSharedPreferences("mc", Context.MODE_PRIVATE)
 
     fun setup(c: Context) {
         ctx = c.applicationContext
+        migrateOldDir()
         if (state == McState.NOT_INSTALLED && installedVersion() != null) state = McState.STOPPED
         Thread({ scheduler() }, "CellHost-McScheduler").apply { isDaemon = true; start() }
+    }
+
+    /** Versões antigas guardavam o servidor dentro do app: move para a pasta de arquivos. */
+    private fun migrateOldDir() {
+        val old = File(ctx.filesDir, "minecraft")
+        if (!old.isDirectory || old.canonicalPath == dir.canonicalPath) return
+        if (dir.exists() && !dir.listFiles().isNullOrEmpty()) return
+        migrating = true
+        state = McState.INSTALLING
+        message = "Movendo o servidor para a pasta de arquivos..."
+        Thread {
+            try {
+                dir.parentFile?.mkdirs()
+                if (!old.renameTo(dir)) {
+                    old.copyRecursively(dir, overwrite = true)
+                    old.deleteRecursively()
+                }
+                message = ""
+            } catch (e: Exception) {
+                message = "Não foi possível mover o servidor: " + (e.message ?: "erro")
+            }
+            migrating = false
+            state = if (installedVersion() != null) McState.STOPPED else McState.NOT_INSTALLED
+        }.start()
     }
 
     fun installedVersion(): String? =
@@ -293,7 +320,7 @@ class GameServer {
 
     /** Baixa a versão compatível mais nova de um projeto do Modrinth para a pasta de plugins. */
     fun installPlugin(projectId: String): String {
-        if (!Regex("[A-Za-z0-9]{6,12}").matches(projectId)) throw Exception("projeto inválido")
+        if (!Regex("[A-Za-z0-9_-]{3,40}").matches(projectId)) throw Exception("projeto inválido")
         val gv = gameVersionForPlugins() ?: throw Exception("instale o servidor antes")
         val loaders = URLEncoder.encode("[\"paper\",\"spigot\",\"bukkit\"]", "UTF-8")
         val versions = JSONArray(Net.getJson("https://api.modrinth.com/v2/project/$projectId/version?loaders=$loaders&game_versions=" +
@@ -431,6 +458,89 @@ class GameServer {
         if (state == McState.RUNNING) restartNeeded = true
     }
 
+    // ---------- otimização (deixar o Paper mais leve) ----------
+    /** Troca o valor de uma chave de um YAML pelo caminho, mantendo comentários e o resto do arquivo. */
+    private fun yamlSet(f: File, path: List<String>, value: String): Boolean {
+        if (!f.isFile) return false
+        val lines = f.readLines().toMutableList()
+        val stack = ArrayList<Pair<Int, String>>()
+        val keyRe = Regex("^([^:#\\s][^:]*?):(\\s|$)(.*)$")
+        for (i in lines.indices) {
+            val l = lines[i]
+            val t = l.trimStart()
+            if (t.isEmpty() || t.startsWith("#") || t.startsWith("- ")) continue
+            val indent = l.length - t.length
+            val m = keyRe.find(t) ?: continue
+            while (stack.isNotEmpty() && stack.last().first >= indent) stack.removeAt(stack.size - 1)
+            stack.add(Pair(indent, m.groupValues[1].trim('"', '\'')))
+            if (stack.map { it.second } == path) {
+                val rest = m.groupValues[3]
+                if (rest.isBlank()) return false // é um bloco, não um valor simples
+                val comment = Regex("\\s+#.*$").find(rest)?.value ?: ""
+                lines[i] = l.substring(0, indent) + m.groupValues[1] + ": " + value + comment
+                f.writeText(lines.joinToString("\n") + "\n")
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun preset(level: String): List<Triple<String, String, String>> {
+        val u = level == "ultra"
+        fun v(a: String, b: String) = if (u) b else a
+        val out = ArrayList<Triple<String, String, String>>()
+        fun add(file: String, path: String, value: String) { out.add(Triple(file, path, value)) }
+        // bukkit.yml
+        add("bukkit.yml", "spawn-limits.monsters", v("30", "15")); add("bukkit.yml", "spawn-limits.animals", v("8", "5"))
+        add("bukkit.yml", "spawn-limits.water-animals", v("3", "2")); add("bukkit.yml", "spawn-limits.water-ambient", v("4", "2"))
+        add("bukkit.yml", "spawn-limits.ambient", "1")
+        add("bukkit.yml", "ticks-per.monster-spawns", v("2", "4")); add("bukkit.yml", "ticks-per.animal-spawns", v("400", "600"))
+        add("bukkit.yml", "chunk-gc.period-in-ticks", v("400", "300"))
+        // spigot.yml
+        val sp = "world-settings.default."
+        for ((k, a, b) in listOf(Triple("animals", "16", "12"), Triple("monsters", "24", "16"), Triple("raiders", "32", "24"), Triple("misc", "8", "6"),
+            Triple("water", "8", "6"), Triple("villagers", "16", "12"), Triple("flying-monsters", "24", "16"))) add("spigot.yml", sp + "entity-activation-range." + k, v(a, b))
+        add("spigot.yml", sp + "tick-inactive-villagers", "false")
+        for ((k, a, b) in listOf(Triple("players", "48", "32"), Triple("animals", "32", "24"), Triple("monsters", "32", "24"), Triple("misc", "16", "12"), Triple("other", "32", "24")))
+            add("spigot.yml", sp + "entity-tracking-range." + k, v(a, b))
+        add("spigot.yml", sp + "mob-spawn-range", v("4", "3"))
+        add("spigot.yml", sp + "merge-radius.item", "4.0"); add("spigot.yml", sp + "merge-radius.exp", "6.0")
+        add("spigot.yml", sp + "ticks-per.hopper-transfer", v("8", "16")); add("spigot.yml", sp + "ticks-per.hopper-check", v("8", "12"))
+        // Paper
+        val pw = "config/paper-world-defaults.yml"
+        add(pw, "chunks.max-auto-save-chunks-per-tick", v("6", "4")); add(pw, "collisions.max-entity-collisions", v("2", "1"))
+        add(pw, "environment.optimize-explosions", "true"); add(pw, "misc.redstone-implementation", "ALTERNATE_CURRENT")
+        add(pw, "hopper.disable-move-event", "true"); add(pw, "hopper.cooldown-when-full", "true")
+        add(pw, "entities.spawning.per-player-mob-spawns", "true"); add(pw, "entities.spawning.alt-item-despawn-rate.enabled", "true")
+        if (u) add(pw, "entities.armor-stands.tick", "false")
+        val pg = "config/paper-global.yml"
+        add(pg, "chunk-loading-basic.player-max-chunk-load-rate", v("40.0", "20.0")); add(pg, "chunk-loading-basic.player-max-chunk-send-rate", v("40.0", "25.0"))
+        return out
+    }
+
+    /** Aplica um conjunto de ajustes de desempenho. Retorna o que foi aplicado e o que ficou de fora. */
+    fun optimize(level: String): JSONObject {
+        if (level != "leve" && level != "ultra") throw Exception("nível inválido")
+        val u = level == "ultra"
+        val p = loadProps()
+        p.setProperty("view-distance", if (u) "3" else "4")
+        p.setProperty("simulation-distance", if (u) "2" else "3")
+        p.setProperty("sync-chunk-writes", "false")
+        p.setProperty("max-tick-time", "-1")
+        p.setProperty("entity-broadcast-range-percentage", if (u) "50" else "75")
+        saveProps(p)
+        var applied = 5
+        val missingFiles = LinkedHashSet<String>()
+        var skipped = 0
+        for ((file, path, value) in preset(level)) {
+            val f = File(dir, file)
+            if (!f.isFile) { missingFiles.add(file); skipped++; continue }
+            if (yamlSet(f, path.split('.'), value)) applied++ else skipped++
+        }
+        if (state == McState.RUNNING) restartNeeded = true
+        return JSONObject().put("applied", applied).put("skipped", skipped).put("missing", JSONArray(missingFiles.toList()))
+    }
+
     // ---------- opções avançadas do CellHost (não são do server.properties) ----------
     fun settings(): JSONObject = JSONObject()
         .put("jvmArgs", prefs.getString("jvmArgs", "") ?: "")
@@ -482,6 +592,7 @@ class GameServer {
     fun start() {
         synchronized(startLock) {
             if (state != McState.STOPPED && state != McState.ERROR) return
+            if (migrating) return
             if (installedVersion() == null) { message = "Instale o servidor primeiro"; return }
             if (!eulaAccepted()) { message = "Aceite o EULA da Mojang para iniciar"; return }
             wantRun = true

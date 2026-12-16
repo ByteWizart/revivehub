@@ -61,43 +61,17 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
             when (uri) {
                 "/", "/index.html" -> return asset("index.html", "text/html; charset=utf-8")
                 "/app.css" -> return asset("app.css", "text/css; charset=utf-8")
-                "/app.js", "/files.js", "/servers.js", "/ai.js", "/apps.js" -> return asset(uri.substring(1), "text/javascript; charset=utf-8")
+                "/app.js", "/files.js", "/servers.js" -> return asset(uri.substring(1), "text/javascript; charset=utf-8")
                 "/logo.png" -> return asset("logo.png", "image/png")
             }
         }
-        if (uri.startsWith("/s/") && s.method == Method.GET && Modules.enabled(ctx, "share")) {
-            val f = Share.file(ctx, uri.removePrefix("/s/"))
-                ?: return newFixedLengthResponse(Response.Status.NOT_FOUND, "text/plain; charset=utf-8", "Link inválido ou expirado")
-            return serveFile(s, f, "application/octet-stream", true)
-        }
-        if (uri == "/v1" || uri.startsWith("/v1/")) return proxyV1(s, uri)
         if (uri == "/api/login" && s.method == Method.POST) return login(s)
         if (!authorized(s)) return json(401, err("não autorizado"))
         return when {
             uri == "/api/status" && s.method == Method.GET -> json(200, status())
             uri == "/api/config" && s.method == Method.POST -> { saveConfig(body(s)); json(200, status()) }
             uri == "/api/files" || uri.startsWith("/api/files/") -> files(s, uri)
-            uri == "/api/app/cam/snapshot" && s.method == Method.GET -> {
-                val jpg = Cam.latest
-                if (jpg == null) json(404, err("sem imagem"))
-                else newFixedLengthResponse(Response.Status.OK, "image/jpeg", ByteArrayInputStream(jpg), jpg.size.toLong()).also { it.addHeader("Cache-Control", "no-store") }
-            }
-            uri == "/api/app/speed/down" && s.method == Method.GET -> {
-                val mb = (param(s, "mb").toLongOrNull() ?: 10L).coerceIn(1, 100)
-                newFixedLengthResponse(Response.Status.OK, "application/octet-stream", ZeroStream(mb * 1048576L), mb * 1048576L).also { it.addHeader("Cache-Control", "no-store") }
-            }
-            uri == "/api/app/speed/up" && s.method == Method.POST -> {
-                var left = minOf(length(s), 100L * 1048576L)
-                val buf = ByteArray(65536)
-                while (left > 0) { val n = s.inputStream.read(buf, 0, minOf(left, buf.size.toLong()).toInt()); if (n < 0) break; left -= n }
-                json(200, JSONObject().put("ok", true))
-            }
-            uri == "/api/app/cam/stream" && s.method == Method.GET ->
-                newChunkedResponse(Response.Status.OK, "multipart/x-mixed-replace; boundary=frame", MjpegStream()).also { it.addHeader("Cache-Control", "no-store") }
-            uri.startsWith("/api/app/") -> { val r = AppsApi.handle(ctx, s.method.name, uri.removePrefix("/api/app/"), { body(s) }); json(r.first, r.second) }
             uri.startsWith("/api/mc/") -> minecraft(s, Mc, uri.removePrefix("/api/mc/"))
-            uri == "/api/ai/chat" && s.method == Method.POST -> proxyAi(s, "/v1/chat/completions")
-            uri.startsWith("/api/ai/") -> { val r = AiApi.handle(s.method.name, uri, s.parameters, cfg) { body(s) }; json(r.first, r.second) }
             else -> json(404, err("não encontrado"))
         }
     }
@@ -148,7 +122,7 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
 
     private val tokenInQuery = setOf(
         "/api/files/download", "/api/files/preview", "/api/files/thumb", "/api/files/zip",
-        "/api/mc/backups/download", "/api/app/cam/snapshot", "/api/app/cam/stream"
+        "/api/mc/backups/download"
     )
 
     private fun authorized(s: IHTTPSession): Boolean {
@@ -178,7 +152,7 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
             .put("battery", JSONObject().put("level", b.level).put("tempC", b.tempC).put("charging", b.charging))
             .put("services", JSONObject()
                 .put("mc", service(Mc.state, Mc.label()))
-                .put("ai", service(Ai.state, Ai.label())))
+)
             .put("config", JSONObject()
                 .put("ramMb", cfg.ramMb)
                 .put("cores", cfg.cores)
@@ -189,7 +163,7 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
                 .put("autoStartHub", cfg.autoStartHub)
                 .put("mcAutoStart", cfg.mcAutoStart)
                 .put("aiAutoStart", cfg.aiAutoStart)
-                .put("aiApi", cfg.aiApi))
+)
             .put("remote", RemoteAccess.statusJson())
     }
 
@@ -208,8 +182,6 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
         if (o.has("filesEnabled")) cfg.filesEnabled = o.getBoolean("filesEnabled")
         if (o.has("autoStartHub")) cfg.autoStartHub = o.getBoolean("autoStartHub")
         if (o.has("mcAutoStart")) cfg.mcAutoStart = o.getBoolean("mcAutoStart")
-        if (o.has("aiAutoStart")) cfg.aiAutoStart = o.getBoolean("aiAutoStart")
-        if (o.has("aiApi")) cfg.aiApi = o.getBoolean("aiApi")
         var remoteChanged = false
         if (o.has("remoteEnabled")) { cfg.remoteEnabled = o.getBoolean("remoteEnabled"); remoteChanged = true }
         if (remoteChanged) RemoteAccess.sync(ctx)
@@ -356,41 +328,6 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
         else -> { val r = McApi.handle(server, s.method.name, action, s.parameters) { body(s) }; json(r.first, r.second) }
     }
 
-    private fun proxyV1(s: IHTTPSession, uri: String): Response {
-        if (!cfg.aiApi) return json(403, JSONObject().put("error", JSONObject().put("message", "API local desativada nas configurações")))
-        val h = s.headers["authorization"] ?: ""
-        if (!h.startsWith("Bearer ") || !MessageDigest.isEqual(h.substring(7).toByteArray(), cfg.aiKey.toByteArray())) {
-            return json(401, JSONObject().put("error", JSONObject().put("message", "chave da API inválida")))
-        }
-        return proxyAi(s, uri)
-    }
-
-    private fun proxyAi(s: IHTTPSession, path: String): Response {
-        if (Ai.state != McState.RUNNING) return json(503, err("a IA local não está no ar"))
-        val q = s.queryParameterString?.let { "?$it" } ?: ""
-        val c = URL("http://127.0.0.1:" + Ai.PORT + path + q).openConnection() as HttpURLConnection
-        c.requestMethod = s.method.name
-        c.connectTimeout = 5000
-        c.readTimeout = 0
-        if (s.method == Method.POST || s.method == Method.PUT) {
-            val raw = rawBody(s)
-            c.doOutput = true
-            c.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-            c.outputStream.use { it.write(raw) }
-        }
-        val code = c.responseCode
-        val st = Response.Status.values().firstOrNull { it.requestStatus == code } ?: Response.Status.INTERNAL_ERROR
-        val mime = c.contentType ?: "application/json; charset=utf-8"
-        val source: InputStream = (if (code < 400) c.inputStream else c.errorStream) ?: ByteArrayInputStream(ByteArray(0))
-        // Se o navegador desistir ("Parar"), fechar a conexão faz o llama-server parar de gerar.
-        val closing = object : FilterInputStream(source) {
-            override fun close() { super.close(); c.disconnect() }
-        }
-        val r = newChunkedResponse(st, mime, closing)
-        r.addHeader("Cache-Control", "no-store")
-        return r
-    }
-
     private fun json(code: Int, o: JSONObject): Response {
         val st = Response.Status.values().firstOrNull { it.requestStatus == code } ?: Response.Status.INTERNAL_ERROR
         val r = newFixedLengthResponse(st, "application/json; charset=utf-8", o.toString())
@@ -398,37 +335,5 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
         // Um erro pode deixar o corpo sem ler; fechar evita embaralhar a próxima requisição.
         if (code >= 400) r.addHeader("Connection", "close")
         return r
-    }
-}
-
-/** Vídeo ao vivo (MJPEG) numa única conexão: cada quadro novo da câmera vira uma parte da resposta. */
-class MjpegStream : InputStream() {
-    private var buf = ByteArray(0)
-    private var pos = 0
-    private var lastAt = 0L
-
-    override fun read(): Int {
-        val one = ByteArray(1)
-        return if (read(one, 0, 1) < 0) -1 else one[0].toInt() and 0xFF
-    }
-
-    override fun read(b: ByteArray, off: Int, len: Int): Int {
-        if (pos >= buf.size && !next()) return -1
-        val n = minOf(len, buf.size - pos)
-        System.arraycopy(buf, pos, b, off, n)
-        pos += n
-        return n
-    }
-
-    private fun next(): Boolean {
-        val end = System.currentTimeMillis() + 10_000
-        while (Cam.running && Cam.lastAt == lastAt && System.currentTimeMillis() < end) Thread.sleep(25)
-        val jpg = Cam.latest
-        if (!Cam.running || jpg == null || Cam.lastAt == lastAt) return false
-        lastAt = Cam.lastAt
-        val head = ("--frame\r\nContent-Type: image/jpeg\r\nContent-Length: " + jpg.size + "\r\n\r\n").toByteArray()
-        buf = head + jpg + "\r\n".toByteArray()
-        pos = 0
-        return true
     }
 }

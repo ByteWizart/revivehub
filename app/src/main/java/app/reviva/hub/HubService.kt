@@ -32,14 +32,12 @@ class HubService : Service() {
                 HubState.paused = true
                 notify(if (hot) "Pausado: aparelho quente" else "Pausado: bateria baixa")
                 Mc.pauseForHeat()
-                Ai.pauseForHeat()
             } else if (!hot && !lowBat && HubState.paused && b.tempC <= cfg.tempLimitC - 3 &&
                 (cfg.minBatteryPct == 0 || b.charging || b.level >= cfg.minBatteryPct + 5)
             ) {
                 HubState.paused = false
                 notify("Hub ativo")
                 Mc.resumeAfterHeat()
-                Ai.resumeAfterHeat()
             }
             handler.postDelayed(this, 10000)
         }
@@ -64,12 +62,9 @@ class HubService : Service() {
                 }
                 HubState.running = true
                 Mc.setup(applicationContext)
-                Ai.setup(applicationContext)
-                Modules.boot(applicationContext)
                 if (c.mcAutoStart) {
                     if (Mc.installedVersion() != null && Mc.eulaAccepted()) Mc.start()
                 }
-                if (c.aiAutoStart) Ai.autoStart()
                 RemoteAccess.sync(applicationContext)
                 handler.post(guard)
             } catch (e: Exception) {
@@ -83,9 +78,7 @@ class HubService : Service() {
     override fun onDestroy() {
         handler.removeCallbacks(guard)
         RemoteAccess.stop()
-        Modules.shutdown()
         Mc.stop()
-        Ai.stop()
         panel?.stop()
         panel = null
         try { wake?.release() } catch (_: Exception) {}

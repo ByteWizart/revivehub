@@ -50,6 +50,7 @@ object McApi {
             "backups/delete" -> if (s.deleteBackup(b.optString("name"))) Pair(200, ok()) else Pair(400, err("não foi possível excluir o backup"))
             "backups/restore" -> Pair(200, ok().put("msg", s.restoreBackup(b.optString("name"))))
             "world/reset" -> Pair(200, ok().put("msg", s.resetWorld()))
+            "optimize" -> Pair(200, s.optimize(b.optString("level")).put("ok", true))
             "plugins/install" -> Pair(200, ok().put("name", s.installPlugin(b.optString("id"))))
             "plugins/toggle" -> if (s.setPluginEnabled(b.optString("name"), b.optBoolean("enabled"))) Pair(200, ok()) else Pair(400, err("não foi possível alterar o plugin"))
             "config/write" -> { s.writeConfig(b.optString("path"), b.optString("text")); Pair(200, ok()) }

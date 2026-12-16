@@ -150,7 +150,6 @@ function renderStatus(s) {
   meter('#mTemp', s.battery.tempC * 100 / s.config.tempLimitC);
   $('#svFiles').textContent = s.filesEnabled ? 'ligado' : 'desligado';
   $('#svMc').textContent = 'Java · ' + s.services.mc.label;
-  $('#svAi').textContent = s.services.ai.label;
 
   const c = s.config;
   const ram = $('#cRam'), cores = $('#cCores');
@@ -208,7 +207,6 @@ function enter() {
   $('#pin').value = '';
   $('#loginErr').textContent = '';
   refresh().catch(() => {});
-  appsEnter();
   go(view);
 }
 
@@ -216,8 +214,6 @@ async function start() {
   wireCommon();
   filesInit();
   serversInit();
-  aiInit();
-  appsInit();
   $('#loginForm').onsubmit = e => {
     e.preventDefault();
     login($('#pin').value).then(enter, err => { $('#loginErr').textContent = err.message; });
@@ -236,7 +232,5 @@ async function start() {
     tick++;
     if (tick % 2 === 0 && (view === 'home' || view === 'settings')) refresh().catch(() => {});
     serversTick(tick);
-    aiTick(tick);
-    appsTick(tick);
   }, 2000);
 }

@@ -92,6 +92,7 @@ class ServerPage {
     ui.cfgList = el('select', { className: 'grow' });
     ui.cfgText = el('textarea', { className: 'console', spellcheck: false, style: 'width:100%;min-height:320px;user-select:text;white-space:pre;overflow:auto' });
     ui.adv = el('div', { className: 'columns' });
+    ui.perfMsg = el('p', { className: 'muted' });
     ui.players2 = el('div', { className: 'row' });
     ui.backups = el('div', { className: 'records' });
     ui.props = el('div', { className: 'columns' });
@@ -117,10 +118,24 @@ class ServerPage {
         ui.cfgText),
       backups: el('div', null, el('div', { className: 'row' }, btn('Criar backup agora', 'primary', () => this.call('backup').then(() => setTimeout(() => this.loadBackups(), 3000)))), ui.backups),
       config: el('div', null, ui.props, el('div', { className: 'row end' }, btn('Salvar configurações', 'primary', () => this.saveProps()))),
+      perf: el('div', null,
+        el('div', { className: 'panel' }, el('h2', { textContent: 'Deixar o servidor mais leve' }),
+          el('p', { className: 'muted', textContent: 'Aplica de uma vez: distância de visão e simulação menores, menos mobs e menos entidades processadas, redstone e funis mais baratos e carregamento de chunks mais lento. O servidor roda mais fluido, com menos bichos e um mundo "menor" em volta de cada jogador.' }),
+          el('div', { className: 'row' }, btn('Modo leve', 'primary', () => this.optimize('leve')), btn('Modo ultra leve', '', () => this.optimize('ultra'))),
+          ui.perfMsg,
+          el('p', { className: 'muted', textContent: 'Os arquivos de configuração do Paper só existem depois da primeira partida. Se algo ficar de fora, inicie o servidor uma vez, pare e aplique de novo. Depois é só reiniciar.' })),
+        el('div', { className: 'panel' }, el('h2', { textContent: 'Plugins que ajudam' }),
+          el('p', { className: 'muted', textContent: 'Chunky pré-gera o mundo: é o que mais alivia o celular, porque ele deixa de criar terreno novo enquanto vocês jogam. Use também um limite de borda (por exemplo /worldborder set 4000). O spark mostra o TPS e o que está pesando.' }),
+          el('div', { className: 'row' }, btn('Instalar Chunky', '', () => this.installPlugin('chunky')), btn('Instalar spark', '', () => this.installPlugin('spark')))),
+        el('div', { className: 'panel' }, el('h2', { textContent: 'Dicas que fazem diferença' }),
+          el('p', { textContent: '• Em Ajustes do hub, ponha mais núcleos para o servidor: o Minecraft usa mais de um para chunks e rede.' }),
+          el('p', { textContent: '• Deixe o celular carregando, com o modo desempenho e sem economia de bateria para o CellHost.' }),
+          el('p', { textContent: '• Menos plugins é mais leve. Deixe só os que vocês realmente usam.' }),
+          el('p', { textContent: '• Com 4 a 6 pessoas, view-distance 4 e simulation-distance 3 costumam bastar.' }))),
       advanced: el('div', null, ui.adv, el('div', { className: 'row end' }, btn('Salvar opções avançadas', 'primary', () => this.saveAdvanced()))),
       version: el('div', { className: 'panel' }, el('div', { className: 'row' }, ui.version2, ui.update, repair, reset))
     };
-    const names = { console: 'Console', players: 'Jogadores', plugins: 'Plugins', files: 'Arquivos de config', backups: 'Backups', config: 'Configurações', advanced: 'Avançado', version: 'Versão' };
+    const names = { console: 'Console', players: 'Jogadores', plugins: 'Plugins', files: 'Arquivos de config', backups: 'Backups', config: 'Configurações', perf: 'Desempenho', advanced: 'Avançado', version: 'Versão' };
     const tabs = el('div', { className: 'tabs' }, ...Object.keys(panes).map(k => {
       const b = el('button', { textContent: names[k], onclick: () => this.select(k) });
       b.dataset.tab = k;
@@ -269,6 +284,21 @@ class ServerPage {
   saveConfig() {
     if (!this.cfgOpen) return toast('Abra um arquivo primeiro');
     act(this.base + 'config/write', { path: this.cfgOpen, text: this.ui.cfgText.value }).then(() => { toast('Arquivo salvo. Reinicie o servidor.'); this.load(); });
+  }
+
+  async optimize(level) {
+    this.ui.perfMsg.textContent = 'Aplicando…';
+    try {
+      const r = await act(this.base + 'optimize', { level });
+      this.ui.perfMsg.textContent = r.applied + ' ajustes aplicados' + (r.skipped ? ', ' + r.skipped + ' ficaram de fora' : '') +
+        (r.missing.length ? ' (faltam: ' + r.missing.join(', ') + ')' : '') + '. Reinicie o servidor.';
+      this.load();
+    } catch (e) { this.ui.perfMsg.textContent = e.message; }
+  }
+
+  installPlugin(id) {
+    toast('Baixando…');
+    return act(this.base + 'plugins/install', { id }).then(r => { toast('Instalado: ' + r.name); this.loadPlugins(); });
   }
 
   async loadAdvanced() {
