@@ -2,7 +2,7 @@
 
 Transforme qualquer celular Android antigo em uma **host real na sua rede local** — sem root, com um aplicativo simples e um painel web completo acessível pelo navegador de outro celular ou PC.
 
-Funciona a partir do **Android 5.0 (Lollipop)** e gerencia servidores de **Arquivos**, **Minecraft Java (PaperMC, com plugins)** e **IA Local (GGUF / API OpenAI)** com proteção automática contra superaquecimento e bateria baixa.
+Funciona a partir do **Android 5.0 (Lollipop)** e gerencia servidores de **Arquivos** e **Minecraft Java (PaperMC, com plugins)** com proteção automática contra superaquecimento e bateria baixa.
 
 ---
 
@@ -25,9 +25,10 @@ Funciona a partir do **Android 5.0 (Lollipop)** e gerencia servidores de **Arqui
 - PaperMC com instalação automática do Java.
 - Abas: console (com cópia de erros), jogadores (OP, expulsar, banir, whitelist), **plugins** (ativar/desativar, enviar `.jar`, buscar e instalar do Modrinth), editor dos arquivos de configuração (server, Paper, Spigot e plugins), backups, todas as propriedades do `server.properties`, opções avançadas (argumentos da JVM, backup e reinício automáticos) e troca de versão.
 
-### 4. IA Local (`llama.cpp`) + API OpenAI (`/v1`)
-- Roda modelos `.gguf` no próprio aparelho (requer **Android 9 ou mais novo** e **64 bits `arm64-v8a`**).
-- Catálogo de modelos, download por link, chat com resposta em tempo real e API compatível com a da OpenAI.
+### 4. Site simples para os amigos (`/simples`)
+- Uma página bem básica, sem comandos nem configuração: mostra se o servidor está ligado, quem está jogando e o endereço para entrar.
+- Botões **Ligar**, **Desligar** e **Reiniciar** (quem está jogando é avisado 10 segundos antes), **Criar backup** e **Baixar mundo** (o mundo inteiro em `.zip`, salvo antes de copiar).
+- Fica no próprio celular, no mesmo endereço do painel (ex.: `http://192.168.0.23:8080/simples`), e entra com o mesmo PIN.
 
 ---
 
@@ -44,7 +45,7 @@ Funciona a partir do **Android 5.0 (Lollipop)** e gerencia servidores de **Arqui
 
 | Serviço | Porta | Protocolo | Observação |
 | :--- | :--- | :--- | :--- |
-| Painel Web & API `/v1` | `8080` (configurável) | TCP (HTTP) | Protegido por PIN (painel) e chave Bearer (`/v1`) |
+| Painel Web e site simples | `8080` (configurável) | TCP (HTTP) | Protegido por PIN |
 | Minecraft Java | `25565` (configurável) | TCP | Configurável em `server.properties` |
 
 > **Segurança:** o CellHost foi projetado para uso em **rede local (Wi-Fi)**. Não exponha a porta do painel web diretamente na internet sem um túnel seguro.

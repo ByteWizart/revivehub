@@ -62,12 +62,9 @@ class HubService : Service() {
                 }
                 HubState.running = true
                 Mc.setup(applicationContext)
-                Proxy.setup(applicationContext)
-                Cluster.init(applicationContext)
                 if (c.mcAutoStart) {
                     if (Mc.installedVersion() != null && Mc.eulaAccepted()) Mc.start()
                 }
-                Cluster.boot()
                 RemoteAccess.sync(applicationContext)
                 handler.post(guard)
             } catch (e: Exception) {
@@ -81,7 +78,6 @@ class HubService : Service() {
     override fun onDestroy() {
         handler.removeCallbacks(guard)
         RemoteAccess.stop()
-        Proxy.stop()
         Mc.stop()
         panel?.stop()
         panel = null

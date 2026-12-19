@@ -169,7 +169,7 @@ class MainActivity : Activity() {
         remoteTv = text("Sem conta e sem mexer no roteador.", 12.5f, muted).apply {
             setOnClickListener {
                 val u = RemoteAccess.publicUrl
-                if (u != null) copy("Link", u)
+                if (u != null) copy("Link do site", u + "/simples")
             }
         }
         remote.addView(remoteTv, lp(6))
@@ -237,7 +237,7 @@ class MainActivity : Activity() {
             !cfg.remoteEnabled -> "Sem conta e sem mexer no roteador."
             !on -> "Liga junto com o hub."
             RemoteAccess.publicUrl != null ->
-                RemoteAccess.publicUrl + (RemoteAccess.publicMcAddr?.let { "\nMinecraft: $it" } ?: "") + "\n(toque para copiar)"
+                "Site dos amigos: " + RemoteAccess.publicUrl + "/simples" + (RemoteAccess.publicMcAddr?.let { "\nMinecraft: $it" } ?: "") + "\n(toque para copiar o link do site)"
             else -> RemoteAccess.statusText
         }
         toggle.text = if (on) "Parar hub" else "Iniciar hub"

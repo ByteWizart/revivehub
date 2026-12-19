@@ -151,6 +151,22 @@ class GameServer {
             .put("cores", cfg.cores)
             .put("ip", SystemStats.localIp())
             .put("remoteAddr", RemoteAccess.publicMcAddr ?: "")
+            .put("worldMb", worldMb())
+            .put("lastBackup", (backupDir.listFiles() ?: emptyArray<File>())
+                .filter { it.isFile && it.name.startsWith(backupPrefix) && it.name.endsWith(".zip", ignoreCase = true) }
+                .maxOfOrNull { it.lastModified() } ?: 0L)
+    }
+
+    private var mbAt = 0L
+    private var mbVal = 0L
+    /** Tamanho do mundo em MB (guardado por 60 s para não varrer a pasta a cada consulta). */
+    private fun worldMb(): Long {
+        val now = System.currentTimeMillis()
+        if (now - mbAt > 60000) {
+            mbAt = now
+            mbVal = try { worldDirs().sumOf { w -> w.walkTopDown().filter { it.isFile }.sumOf { it.length() } } / (1024 * 1024) } catch (_: Exception) { 0L }
+        }
+        return mbVal
     }
 
     fun port(): Int = loadProps().getProperty("server-port")?.toIntOrNull() ?: 25565
@@ -458,36 +474,6 @@ class GameServer {
         if (state == McState.RUNNING) restartNeeded = true
     }
 
-    // ---------- rede de celulares ----------
-    /** Liga ou desliga o encaminhamento do Velocity neste Paper (o proxy cuida do login dos jogadores). */
-    fun setVelocity(enable: Boolean, secret: String) {
-        dir.mkdirs()
-        val p = loadProps()
-        p.setProperty("online-mode", if (enable) "false" else "true")
-        saveProps(p)
-        val f = File(dir, "config/paper-global.yml")
-        if (!f.isFile) {
-            if (enable) {
-                f.parentFile?.mkdirs()
-                f.writeText("proxies:\n  velocity:\n    enabled: true\n    online-mode: true\n    secret: \"$secret\"\n")
-            }
-        } else {
-            yamlSet(f, listOf("proxies", "velocity", "enabled"), enable.toString())
-            if (enable) {
-                yamlSet(f, listOf("proxies", "velocity", "online-mode"), "true")
-                yamlSet(f, listOf("proxies", "velocity", "secret"), "\"$secret\"")
-            }
-        }
-        if (state == McState.RUNNING) restartNeeded = true
-    }
-
-    fun setPort(port: Int) {
-        val p = loadProps()
-        p.setProperty("server-port", port.toString())
-        saveProps(p)
-        if (state == McState.RUNNING) restartNeeded = true
-    }
-
     // ---------- otimização (deixar o Paper mais leve) ----------
     /** Troca o valor de uma chave de um YAML pelo caminho, mantendo comentários e o resto do arquivo. */
     private fun yamlSet(f: File, path: List<String>, value: String): Boolean {
@@ -781,6 +767,50 @@ class GameServer {
             }
             if (alive(p)) { addLog("[CellHost] Forçando o encerramento"); p.destroy() }
         }.start()
+    }
+
+    /** Desliga ou reinicia avisando os jogadores 10 segundos antes. Volta na hora, o aviso roda em segundo plano. */
+    fun softStop(again: Boolean) {
+        if (state == McState.RUNNING && synchronized(players) { players.isNotEmpty() }) {
+            Thread {
+                send("say O servidor vai " + (if (again) "reiniciar" else "desligar") + " em 10 segundos. Fique perto de um lugar seguro.")
+                try { Thread.sleep(10000) } catch (_: InterruptedException) {}
+                if (again) restart() else stop()
+            }.start()
+        } else if (again) restart() else stop()
+    }
+
+    /** Fluxo com o mundo compactado, pronto para baixar. Salva antes e trava a gravação durante a cópia. */
+    fun worldZip(): java.io.InputStream? {
+        val worlds = worldDirs()
+        if (worlds.isEmpty()) return null
+        val input = java.io.PipedInputStream(65536)
+        val output = java.io.PipedOutputStream(input)
+        Thread {
+            val running = state == McState.RUNNING
+            try {
+                if (running) {
+                    val s = seqNow()
+                    send("save-off")
+                    send("save-all flush")
+                    waitLog("Saved the game", s, 25000)
+                }
+                ZipOutputStream(output).use { z ->
+                    z.setLevel(1)
+                    for (w in worlds) for (file in w.walkTopDown()) {
+                        if (!file.isFile || file.name == "session.lock") continue
+                        z.putNextEntry(ZipEntry(file.relativeTo(dir).path.replace('\\', '/')))
+                        FileInputStream(file).use { it.copyTo(z) }
+                        z.closeEntry()
+                    }
+                }
+            } catch (_: Exception) {
+                // download cancelado
+            } finally {
+                if (running) send("save-on")
+            }
+        }.start()
+        return input
     }
 
     fun restart() {

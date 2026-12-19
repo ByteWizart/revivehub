@@ -42,7 +42,7 @@ object RemoteAccess {
         statusText = "Abrindo túnel..."
         worker = Thread({ loop("web", { HubConfig(appCtx).port }, { true }) { addr, up -> publicUrl = if (up) "http://$addr" else null; active = up; connecting = !up
             statusText = if (up) "Ligado: acessível de fora da rede" else "Reconectando: " + lastError } }, "CellHost-Remote").apply { isDaemon = true; start() }
-        mcWorker = Thread({ loop("mc", { if (Cluster.role == "proxy") Proxy.PORT else Mc.port() }, { when (Cluster.role) { "proxy" -> Proxy.active; "worker" -> false; else -> Mc.active } }) { addr, up -> publicMcAddr = if (up) addr else null } }, "CellHost-RemoteMC").apply { isDaemon = true; start() }
+        mcWorker = Thread({ loop("mc", { Mc.port() }, { Mc.active }) { addr, up -> publicMcAddr = if (up) addr else null } }, "CellHost-RemoteMC").apply { isDaemon = true; start() }
     }
 
     @Synchronized

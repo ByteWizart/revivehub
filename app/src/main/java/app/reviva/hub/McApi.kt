@@ -43,8 +43,8 @@ object McApi {
             }
             "eula" -> { if (b.optBoolean("accept")) s.acceptEula(); Pair(200, ok()) }
             "start" -> { s.start(); Pair(200, ok()) }
-            "stop" -> { s.stop(); Pair(200, ok()) }
-            "restart" -> { s.restart(); Pair(200, ok()) }
+            "stop" -> { s.softStop(false); Pair(200, ok()) }
+            "restart" -> { s.softStop(true); Pair(200, ok()) }
             "repair" -> { s.repair(); Pair(200, ok()) }
             "backup" -> { s.backupAsync(); Pair(200, ok()) }
             "backups/delete" -> if (s.deleteBackup(b.optString("name"))) Pair(200, ok()) else Pair(400, err("não foi possível excluir o backup"))

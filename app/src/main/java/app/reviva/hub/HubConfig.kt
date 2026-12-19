@@ -46,10 +46,6 @@ class HubConfig(ctx: Context) {
         get() = p.getBoolean("mcAutoStart", false)
         set(v) = p.edit().putBoolean("mcAutoStart", v).apply()
 
-    var aiAutoStart: Boolean
-        get() = p.getBoolean("aiAutoStart", false)
-        set(v) = p.edit().putBoolean("aiAutoStart", v).apply()
-
     var filesEnabled: Boolean
         get() = p.getBoolean("filesEnabled", true)
         set(v) = p.edit().putBoolean("filesEnabled", v).apply()

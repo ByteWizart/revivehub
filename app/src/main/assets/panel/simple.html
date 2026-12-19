@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<link rel="icon" type="image/png" href="/logo.png">
+<link rel="stylesheet" href="/app.css">
+<title>Servidor de Minecraft</title>
+<style>
+  body{min-height:100%;display:flex;justify-content:center;padding:max(20px,env(safe-area-inset-top)) 16px 32px}
+  main{width:min(460px,100%);display:flex;flex-direction:column;align-items:stretch;gap:14px;margin:0}
+  main>section{width:100%;margin:0}
+  body{height:auto}
+  .top{display:flex;align-items:center;gap:12px;margin-bottom:4px}
+  .top img{width:40px;height:40px;border-radius:10px}
+  .top h1{font-size:19px;margin:0}
+  .hero{text-align:center;padding:26px 18px}
+  .state{display:inline-flex;align-items:center;gap:9px;font-size:22px;font-weight:700}
+  .state i{width:12px;height:12px;border-radius:50%;background:var(--muted)}
+  .state.on i{background:var(--ok);box-shadow:0 0 0 5px #4cc38a2e}
+  .state.busy i{background:var(--warn);animation:p 1s infinite alternate}
+  .state.bad i{background:var(--bad)}
+  @keyframes p{to{opacity:.3}}
+  .sub{color:var(--muted);margin:6px 0 0;min-height:1.4em}
+  .actions{display:grid;gap:10px;margin-top:20px}
+  .actions.two{grid-template-columns:1fr 1fr}
+  .big{padding:16px;font-size:17px;border-radius:12px;border:1px solid var(--line);background:var(--raised);font-weight:700;color:var(--ink)}
+  .big.go{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+  .big.stop{color:var(--bad)}
+  .big:disabled{opacity:.5}
+  .row{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+  .row:first-child{border-top:0;padding-top:0}
+  .row span{color:var(--muted)}
+  .row b{text-align:right;word-break:break-all}
+  .addr{display:flex;gap:8px;align-items:center}
+  .addr code{flex:1;padding:10px;border-radius:8px;background:var(--bg);border:1px solid var(--line);word-break:break-all;font-size:15px}
+  .who{display:flex;flex-wrap:wrap;gap:6px}
+  h2{font-size:13px;margin:0 0 10px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+  .msg{text-align:center;color:var(--muted);min-height:1.4em;margin:0}
+  .foot{text-align:center;color:var(--muted);font-size:12px}
+</style>
+</head>
+<body>
+
+<div id="login" class="login" hidden>
+  <form id="loginForm" class="login-card">
+    <img src="/logo.png" alt="" width="64" height="64">
+    <h1>Servidor de Minecraft</h1>
+    <p class="muted">Digite o PIN de 6 números que o dono do servidor te passou.</p>
+    <input id="pin" class="pin" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="••••••" aria-label="PIN de acesso">
+    <button class="btn primary">Entrar</button>
+    <p id="loginErr" class="error" role="alert"></p>
+  </form>
+</div>
+
+<main id="app" hidden>
+  <div class="top"><img src="/logo.png" alt=""><h1>Servidor de Minecraft</h1></div>
+
+  <section class="panel hero">
+    <div id="state" class="state"><i></i><span id="stateTxt">Carregando…</span></div>
+    <p class="sub" id="sub"></p>
+    <div class="actions" id="acts"></div>
+    <p class="msg" id="msg" role="status"></p>
+  </section>
+
+  <section class="panel">
+    <h2>Como entrar no jogo</h2>
+    <div class="addr"><code id="addr">—</code><button class="btn" id="copyAddr">Copiar</button></div>
+    <p class="muted" id="addrHint" style="margin:8px 0 0;font-size:12px"></p>
+  </section>
+
+  <section class="panel">
+    <h2>Quem está jogando</h2>
+    <div class="who" id="who"><span class="muted">Ninguém no momento</span></div>
+  </section>
+
+  <section class="panel">
+    <h2>Mundo</h2>
+    <div class="row"><span>Versão</span><b id="ver">—</b></div>
+    <div class="row"><span>No ar há</span><b id="up">—</b></div>
+    <div class="row"><span>Tamanho do mundo</span><b id="wsize">—</b></div>
+    <div class="row"><span>Último backup</span><b id="lastb">—</b></div>
+    <div class="actions two" style="margin-top:14px">
+      <button class="btn" id="bk">Criar backup</button>
+      <button class="btn" id="dl">Baixar mundo</button>
+    </div>
+    <p class="muted" style="margin:10px 0 0;font-size:12px">O arquivo baixado é o mundo inteiro em .zip. Para jogar sozinho, é só colocar a pasta dentro de <i>saves</i>.</p>
+  </section>
+
+  <p class="foot">Desligar e reiniciar avisam quem está jogando 10 segundos antes.</p>
+</main>
+
+<script>
+const $ = s => document.querySelector(s);
+let token = '';
+try { token = sessionStorage.getItem('t') || ''; } catch (e) {}
+let st = null, busyUntil = 0;
+
+async function api(path, body) {
+  const r = await fetch(path, {
+    method: body ? 'POST' : 'GET',
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    body: body ? JSON.stringify(body) : undefined
+  });
+  if (r.status === 401) { token = ''; try { sessionStorage.removeItem('t'); } catch (e) {} show(); throw new Error('sessão expirada'); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.erro || j.error || 'erro');
+  return j;
+}
+
+function show() {
+  $('#login').hidden = !!token;
+  $('#app').hidden = !token;
+  if (!token) $('#pin').focus();
+}
+
+$('#loginForm').onsubmit = async e => {
+  e.preventDefault();
+  $('#loginErr').textContent = '';
+  try {
+    const r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin: $('#pin').value }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.token) throw new Error(j.erro || 'PIN incorreto');
+    token = j.token;
+    try { sessionStorage.setItem('t', token); } catch (e2) {}
+    $('#pin').value = '';
+    show(); tick();
+  } catch (err) { $('#loginErr').textContent = err.message; }
+};
+
+function ago(ms) {
+  const m = Math.floor(ms / 60000);
+  if (m < 1) return 'menos de 1 min';
+  if (m < 60) return m + ' min';
+  const h = Math.floor(m / 60);
+  if (h < 24) return h + ' h ' + (m % 60) + ' min';
+  return Math.floor(h / 24) + ' d ' + (h % 24) + ' h';
+}
+
+function btn(label, cls, fn) {
+  const b = document.createElement('button');
+  b.className = 'big ' + cls;
+  b.textContent = label;
+  b.onclick = fn;
+  return b;
+}
+
+async function act(path, text, ask) {
+  if (ask && !confirm(ask)) return;
+  $('#msg').textContent = text;
+  busyUntil = Date.now() + 4000;
+  render();
+  try { await api(path, {}); } catch (e) { $('#msg').textContent = e.message; }
+  tick();
+}
+
+function render() {
+  const s = st; if (!s) return;
+  const n = s.players.length;
+  const wait = Date.now() < busyUntil;
+  const box = $('#state');
+  let label = 'Desligado', cls = '', sub = '';
+  switch (s.state) {
+    case 'RUNNING': label = 'Ligado'; cls = 'on'; sub = n ? n + (n === 1 ? ' jogador online' : ' jogadores online') : 'Pronto para jogar'; break;
+    case 'STARTING': label = 'Ligando…'; cls = 'busy'; sub = 'Pode levar alguns minutos'; break;
+    case 'STOPPING': label = 'Desligando…'; cls = 'busy'; sub = 'Salvando o mundo'; break;
+    case 'INSTALLING': label = 'Preparando…'; cls = 'busy'; sub = s.message || ''; break;
+    case 'ERROR': label = 'Com problema'; cls = 'bad'; sub = s.message || 'Tente ligar de novo'; break;
+    case 'NOT_INSTALLED': label = 'Não instalado'; sub = 'Peça ao dono para instalar o servidor no aplicativo'; break;
+    default: sub = s.eula ? '' : 'Peça ao dono para aceitar o EULA no painel';
+  }
+  box.className = 'state ' + cls;
+  $('#stateTxt').textContent = label;
+  $('#sub').textContent = sub;
+
+  const acts = $('#acts');
+  acts.replaceChildren();
+  acts.className = 'actions';
+  const players = n ? ' Há ' + n + ' jogando; eles serão avisados 10 segundos antes.' : '';
+  if (s.state === 'RUNNING') {
+    acts.classList.add('two');
+    const r = btn('Reiniciar', '', () => act('/api/mc/restart', 'Reiniciando…', n ? 'Reiniciar o servidor?' + players : ''));
+    const d = btn('Desligar', 'stop', () => act('/api/mc/stop', 'Desligando…', n ? 'Desligar o servidor?' + players : ''));
+    r.disabled = d.disabled = wait;
+    acts.append(r, d);
+  } else if ((s.state === 'STOPPED' || s.state === 'ERROR') && s.eula) {
+    const g = btn('Ligar servidor', 'go', () => act('/api/mc/start', 'Ligando…'));
+    g.disabled = wait;
+    acts.append(g);
+  } else if (s.state === 'STARTING' || s.state === 'STOPPING' || s.state === 'INSTALLING') {
+    const w = btn('Aguarde…', '', () => {});
+    w.disabled = true;
+    acts.append(w);
+  }
+
+  const remote = s.remoteAddr || '';
+  const lan = s.ip ? s.ip + (s.port === 25565 ? '' : ':' + s.port) : '';
+  $('#addr').textContent = remote || lan || '—';
+  $('#addrHint').textContent = remote ? 'Funciona de qualquer rede.' + (lan ? ' Na mesma rede Wi-Fi: ' + lan : '')
+    : lan ? 'Este endereço só funciona na mesma rede Wi-Fi do servidor.' : '';
+  const who = $('#who');
+  who.replaceChildren();
+  if (!n) { const m = document.createElement('span'); m.className = 'muted'; m.textContent = s.state === 'RUNNING' ? 'Ninguém no momento' : 'Servidor desligado'; who.append(m); }
+  s.players.forEach(p => { const t = document.createElement('span'); t.className = 'tag'; t.textContent = p; who.append(t); });
+
+  $('#ver').textContent = s.version || '—';
+  $('#up').textContent = s.state === 'RUNNING' && s.startedAt ? ago(Date.now() - s.startedAt) : '—';
+  $('#wsize').textContent = s.worldMb ? s.worldMb + ' MB' : '—';
+  $('#lastb').textContent = s.lastBackup ? new Date(s.lastBackup).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : 'nenhum ainda';
+  $('#dl').disabled = !s.worldMb && s.state !== 'RUNNING';
+  if (!wait && /^(Backup|Fazendo)/.test(s.message || '')) $('#msg').textContent = s.message;
+}
+
+async function tick() {
+  if (!token || document.hidden) return;
+  try { st = await api('/api/mc/status'); render(); } catch (e) { if (token) $('#msg').textContent = 'Sem conexão com o servidor…'; }
+}
+
+$('#copyAddr').onclick = async () => {
+  const t = $('#addr').textContent;
+  try { await navigator.clipboard.writeText(t); } catch (e) {
+    const a = document.createElement('textarea'); a.value = t; document.body.append(a); a.select();
+    try { document.execCommand('copy'); } catch (e2) {} a.remove();
+  }
+  $('#copyAddr').textContent = 'Copiado';
+  setTimeout(() => { $('#copyAddr').textContent = 'Copiar'; }, 1500);
+};
+
+$('#bk').onclick = async () => {
+  if (st && st.state === 'STARTING') return;
+  $('#msg').textContent = 'Fazendo backup…';
+  try { await api('/api/mc/backup', {}); } catch (e) { $('#msg').textContent = e.message; }
+  setTimeout(tick, 1500);
+};
+
+$('#dl').onclick = () => {
+  if (!token) return;
+  $('#msg').textContent = 'Preparando o download… o servidor salva o mundo antes, pode demorar um pouco.';
+  const a = document.createElement('a');
+  a.href = '/api/mc/world/download?t=' + encodeURIComponent(token);
+  a.download = '';
+  document.body.append(a); a.click(); a.remove();
+};
+
+document.addEventListener('visibilitychange', tick);
+setInterval(tick, 2500);
+show();
+tick();
+</script>
+</body>
+</html>

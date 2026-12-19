@@ -61,22 +61,17 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
             when (uri) {
                 "/", "/index.html" -> return asset("index.html", "text/html; charset=utf-8")
                 "/app.css" -> return asset("app.css", "text/css; charset=utf-8")
-                "/app.js", "/files.js", "/servers.js", "/cluster.js" -> return asset(uri.substring(1), "text/javascript; charset=utf-8")
+                "/app.js", "/files.js", "/servers.js" -> return asset(uri.substring(1), "text/javascript; charset=utf-8")
                 "/logo.png" -> return asset("logo.png", "image/png")
+                "/simples", "/simples/" -> return asset("simple.html", "text/html; charset=utf-8")
             }
         }
         if (uri == "/api/login" && s.method == Method.POST) return login(s)
-        if (uri == "/api/cluster/join" && s.method == Method.POST) {
-            val b = body(s)
-            return try { json(200, Cluster.acceptJoin(b.optString("code"), b.optString("name"), s.remoteIpAddress ?: "", b.optInt("port"))) }
-            catch (e: Exception) { json(400, err(e.message ?: "erro")) }
-        }
         if (!authorized(s)) return json(401, err("não autorizado"))
         return when {
             uri == "/api/status" && s.method == Method.GET -> json(200, status())
             uri == "/api/config" && s.method == Method.POST -> { saveConfig(body(s)); json(200, status()) }
             uri == "/api/files" || uri.startsWith("/api/files/") -> files(s, uri)
-            uri.startsWith("/api/cluster/") -> { val r = Cluster.handle(s.method.name, uri.removePrefix("/api/cluster/"), s.parameters) { body(s) }; json(r.first, r.second) }
             uri.startsWith("/api/mc/") -> minecraft(s, Mc, uri.removePrefix("/api/mc/"))
             else -> json(404, err("não encontrado"))
         }
@@ -128,7 +123,7 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
 
     private val tokenInQuery = setOf(
         "/api/files/download", "/api/files/preview", "/api/files/thumb", "/api/files/zip",
-        "/api/mc/backups/download"
+        "/api/mc/backups/download", "/api/mc/world/download"
     )
 
     private fun authorized(s: IHTTPSession): Boolean {
@@ -168,7 +163,6 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
                 .put("keepAwake", cfg.keepAwake)
                 .put("autoStartHub", cfg.autoStartHub)
                 .put("mcAutoStart", cfg.mcAutoStart)
-                .put("aiAutoStart", cfg.aiAutoStart)
 )
             .put("remote", RemoteAccess.statusJson())
     }
@@ -327,6 +321,14 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
         action == "plugins/upload" && s.method == Method.PUT ->
             if (server.uploadPlugin(param(s, "name"), s.inputStream, length(s))) json(200, JSONObject().put("ok", true))
             else json(400, err("envie um arquivo .jar válido"))
+        action == "world/download" && s.method == Method.GET -> {
+            val z = server.worldZip()
+            if (z == null) json(404, err("ainda não há mundo")) else {
+                val r = newChunkedResponse(Response.Status.OK, "application/zip", z)
+                attachment(r, "mundo-" + java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date()) + ".zip")
+                r
+            }
+        }
         action == "backups/download" && s.method == Method.GET -> {
             val f = server.backupFile(param(s, "name"))
             if (f == null) json(404, err("backup não encontrado")) else serveFile(s, f, "application/zip", true)

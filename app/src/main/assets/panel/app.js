@@ -165,6 +165,8 @@ function renderStatus(s) {
   $('#rOn').checked = r.enabled;
   $('#rUrl').textContent = r.publicUrl || (r.enabled ? r.statusText : 'Desativado');
   $('#rCopy').disabled = !r.publicUrl;
+  const site = (r.publicUrl || location.origin) + '/simples';
+  $('#sUrl').textContent = site;
   $('#rMsg').textContent = r.enabled ? r.statusText + (r.publicMcAddr ? ' · Minecraft: ' + r.publicMcAddr : '') : '';
 }
 
@@ -192,6 +194,7 @@ function wireCommon() {
   $('#cFiles').onchange = e => save({ filesEnabled: e.target.checked });
   $('#rOn').onchange = e => save({ remoteEnabled: e.target.checked });
   $('#rCopy').onclick = () => copy($('#rUrl').textContent);
+  $('#sCopy').onclick = () => copy($('#sUrl').textContent);
 }
 
 async function login(pin) {
@@ -215,7 +218,6 @@ async function start() {
   wireCommon();
   filesInit();
   serversInit();
-  clusterInit();
   $('#loginForm').onsubmit = e => {
     e.preventDefault();
     login($('#pin').value).then(enter, err => { $('#loginErr').textContent = err.message; });
@@ -234,6 +236,5 @@ async function start() {
     tick++;
     if (tick % 2 === 0 && (view === 'home' || view === 'settings')) refresh().catch(() => {});
     serversTick(tick);
-    clusterTick(tick);
   }, 2000);
 }
