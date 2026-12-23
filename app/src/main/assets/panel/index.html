@@ -25,7 +25,6 @@
   <nav class="side" aria-label="Seções">
     <div class="brand"><img src="/logo.png" alt="" width="32" height="32"><span>CellHost</span></div>
     <button data-view="home"><svg><use href="#i-home"/></svg><span>Início</span></button>
-    <button data-view="files"><svg><use href="#i-folder"/></svg><span>Arquivos</span></button>
     <button data-view="mc"><svg><use href="#i-cube"/></svg><span>Minecraft</span></button>
     <button data-view="settings"><svg><use href="#i-gear"/></svg><span>Ajustes</span></button>
     <div class="side-foot"><span id="hubState" class="tag">…</span><button id="logout" class="link">Sair</button></div>
@@ -43,45 +42,8 @@
       </div>
       <h2>Serviços</h2>
       <div class="services">
-        <button class="service" data-go="files"><svg><use href="#i-folder"/></svg><span><b>Arquivos</b><small id="svFiles">—</small></span></button>
         <button class="service" data-go="mc"><svg><use href="#i-cube"/></svg><span><b>Minecraft</b><small id="svMc">—</small></span></button>
       </div>
-    </section>
-
-    <!-- ARQUIVOS -->
-    <section data-page="files" hidden class="fm" id="fm">
-      <div class="fm-bar">
-        <button class="icon" id="fBack" title="Voltar" aria-label="Voltar"><svg><use href="#i-back"/></svg></button>
-        <button class="icon" id="fFwd" title="Avançar" aria-label="Avançar"><svg><use href="#i-fwd"/></svg></button>
-        <button class="icon" id="fUpDir" title="Pasta acima" aria-label="Pasta acima"><svg><use href="#i-up"/></svg></button>
-        <div class="path" id="fPath"></div>
-        <input id="fSearch" type="search" placeholder="Pesquisar" aria-label="Pesquisar nesta pasta">
-      </div>
-      <div class="fm-tools">
-        <button class="tool" id="fNew"><svg><use href="#i-newfolder"/></svg>Nova pasta</button>
-        <button class="tool" id="fUpload"><svg><use href="#i-upload"/></svg>Enviar</button>
-        <span class="sep"></span>
-        <button class="tool" data-act="download"><svg><use href="#i-download"/></svg>Baixar</button>
-        <button class="tool" data-act="cut"><svg><use href="#i-cut"/></svg>Recortar</button>
-        <button class="tool" data-act="copy"><svg><use href="#i-copy"/></svg>Copiar</button>
-        <button class="tool" data-act="paste"><svg><use href="#i-paste"/></svg>Colar</button>
-        <button class="tool" data-act="rename"><svg><use href="#i-edit"/></svg>Renomear</button>
-        <button class="tool danger" data-act="delete"><svg><use href="#i-trash"/></svg>Excluir</button>
-        <span class="grow"></span>
-        <button class="icon" id="fView" title="Alternar lista e ícones" aria-label="Alternar lista e ícones"><svg><use href="#i-grid"/></svg></button>
-      </div>
-      <div class="fm-body">
-        <aside class="tree" id="fTree" aria-label="Pastas"></aside>
-        <div class="pane" id="fPane" tabindex="0">
-          <div class="cols" id="fCols">
-            <button data-sort="name">Nome</button><button data-sort="date">Modificado</button><button data-sort="type">Tipo</button><button data-sort="size">Tamanho</button>
-          </div>
-          <div id="fList" class="items list" role="listbox" aria-multiselectable="true"></div>
-          <p id="fEmpty" class="empty" hidden></p>
-        </div>
-      </div>
-      <div class="fm-status"><span id="fCount">—</span><span id="fSel"></span><span class="grow"></span><span id="fProg"></span><span id="fFree"></span></div>
-      <input type="file" id="fInput" multiple hidden>
     </section>
 
     <!-- MINECRAFT (Java) -->
@@ -104,11 +66,26 @@
           <label class="switch"><input type="checkbox" data-cfg="keepAwake">Manter CPU e Wi-Fi ativos</label>
           <label class="switch"><input type="checkbox" data-cfg="autoStartHub">Ligar o CellHost junto com o celular</label>
           <label class="switch"><input type="checkbox" data-cfg="mcAutoStart">Iniciar o Minecraft com o hub</label>
-          <label class="switch"><input type="checkbox" id="cFiles">Servidor de arquivos ligado</label>
+        </div>
+        <div class="panel"><h2>Google Drive</h2>
+          <p class="muted">O mundo, os plugins e as configurações ficam no Drive. Em outro celular, entre com a mesma conta Google.</p>
+          <p id="gMsg">—</p>
+          <p id="gCode" hidden><a id="gLink" target="_blank" rel="noopener"></a><br><code id="gUser"></code></p>
+          <div id="gKeys"><label>ID do cliente OAuth<input id="gId" autocomplete="off"></label><label>Chave do cliente<input id="gSecret" type="password" autocomplete="off"></label></div>
+          <button class="btn primary" id="gOn">Conectar</button>
+          <button class="btn" id="gSync">Sincronizar agora</button>
+          <button class="btn" id="gOff">Sair da conta</button>
+        </div>
+        <div class="panel"><h2>playit.gg</h2>
+          <p class="muted">Endereço para os amigos entrarem. Depois de vincular, crie um túnel Minecraft Java para este agente no site do playit.</p>
+          <p><code id="pAddr">—</code></p><p class="muted" id="pMsg"></p>
+          <p id="pClaim" hidden><a id="pLink" target="_blank" rel="noopener">Abrir o playit.gg para aprovar</a></p>
+          <button class="btn primary" id="pOn">Vincular</button>
+          <button class="btn" id="pOff">Desvincular</button>
         </div>
         <div class="panel"><h2>Acesso de fora da rede</h2>
           <label class="switch"><input type="checkbox" id="rOn">Acesso de fora da rede</label>
-          <p class="muted">Sem conta e sem abrir porta no roteador. Libera o painel e o Minecraft. Se o endereço mudar quando o túnel reconectar, o novo aparece aqui.</p>
+          <p class="muted">Sem conta e sem abrir porta no roteador. Libera o painel (o Minecraft usa o playit.gg). Se o endereço mudar quando o túnel reconectar, o novo aparece aqui.</p>
           <p><code id="rUrl">Desativado</code></p><p class="muted" id="rMsg"></p>
           <button class="btn" id="rCopy">Copiar link do painel</button>
         </div>
@@ -148,7 +125,6 @@
 </svg>
 
 <script src="/app.js"></script>
-<script src="/files.js"></script>
 <script src="/servers.js"></script>
 <script>start()</script>
 </body>

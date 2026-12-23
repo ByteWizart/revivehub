@@ -1,7 +1,7 @@
 name: Build APK
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, minecraft-drive]
   pull_request:
   workflow_dispatch:
 jobs:
@@ -16,7 +16,28 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.7
+      - uses: actions/checkout@v4
+        with:
+          repository: playit-cloud/playit-agent
+          ref: v2.1.1
+          path: playit-agent
+      - name: Compilar o agente oficial do playit.gg para Android
+        working-directory: playit-agent
+        run: |
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+          cargo install cargo-ndk --locked
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+          [ -d "$ANDROID_NDK_HOME" ] || yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018"
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            case $abi in arm64-v8a) t=aarch64-linux-android;; armeabi-v7a) t=armv7-linux-androideabi;; *) t=x86_64-linux-android;; esac
+            cargo ndk -t $abi --platform 21 build --release -p playitd --bin playitd
+            mkdir -p ../app/src/main/jniLibs/$abi
+            cp target/$t/release/playitd ../app/src/main/jniLibs/$abi/libplayit.so
+          done
       - run: gradle assembleDebug --no-daemon
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
       - name: Conferir se o APK leva a libc++ (necessária para o Java do Minecraft)
         run: |
           unzip -l app/build/outputs/apk/debug/*.apk | grep -E 'lib/.*\.so'

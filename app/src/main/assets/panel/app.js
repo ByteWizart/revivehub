@@ -149,7 +149,6 @@ function renderStatus(s) {
   meter('#mBat', s.battery.level);
   stat('#sTemp', s.battery.tempC + ' °C', 'limite ' + s.config.tempLimitC + ' °C');
   meter('#mTemp', s.battery.tempC * 100 / s.config.tempLimitC);
-  $('#svFiles').textContent = s.filesEnabled ? 'ligado' : 'desligado';
   $('#svMc').textContent = 'Java · ' + s.services.mc.label;
 
   const c = s.config;
@@ -160,14 +159,26 @@ function renderStatus(s) {
   sliderLabels();
   $$('#cMode button').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === c.mode));
   $$('[data-cfg]').forEach(i => { i.checked = c[i.dataset.cfg]; });
-  $('#cFiles').checked = s.filesEnabled;
   const r = s.remote;
   $('#rOn').checked = r.enabled;
   $('#rUrl').textContent = r.publicUrl || (r.enabled ? r.statusText : 'Desativado');
   $('#rCopy').disabled = !r.publicUrl;
   const site = (r.publicUrl || location.origin) + '/simples';
   $('#sUrl').textContent = site;
-  $('#rMsg').textContent = r.enabled ? r.statusText + (r.publicMcAddr ? ' · Minecraft: ' + r.publicMcAddr : '') : '';
+  $('#rMsg').textContent = r.enabled ? r.statusText : '';
+  const g = s.cloud, p = s.playit;
+  $('#gMsg').textContent = (g.connected ? 'Conectado. ' : 'Desconectado. ') + g.status;
+  $('#gCode').hidden = !g.userCode;
+  $('#gUser').textContent = g.userCode;
+  $('#gLink').href = $('#gLink').textContent = g.verifyUrl;
+  $('#gKeys').hidden = g.connected || g.configured;
+  $('#gOn').hidden = g.connected;
+  $('#gSync').hidden = $('#gOff').hidden = !g.connected;
+  $('#pAddr').textContent = p.address || (p.configured ? 'Vinculado. O endereço aparece com o servidor ligado.' : 'Não vinculado');
+  $('#pMsg').textContent = p.status;
+  $('#pClaim').hidden = !p.claimUrl;
+  $('#pLink').href = p.claimUrl;
+  $('#pOff').hidden = !p.configured;
 }
 
 function sliderLabels() {
@@ -191,10 +202,15 @@ function wireCommon() {
   });
   $$('#cMode button').forEach(b => { b.onclick = () => save({ mode: b.dataset.mode }); });
   $$('[data-cfg]').forEach(i => { i.onchange = () => save({ [i.dataset.cfg]: i.checked }); });
-  $('#cFiles').onchange = e => save({ filesEnabled: e.target.checked });
   $('#rOn').onchange = e => save({ remoteEnabled: e.target.checked });
   $('#rCopy').onclick = () => copy($('#rUrl').textContent);
   $('#sCopy').onclick = () => copy($('#sUrl').textContent);
+  const cloud = (path, body) => api('/api/cloud/' + path, body || {}).then(renderStatus).catch(e => toast(e.message));
+  $('#gOn').onclick = () => cloud('connect', { clientId: $('#gId').value, clientSecret: $('#gSecret').value });
+  $('#gOff').onclick = () => cloud('disconnect');
+  $('#gSync').onclick = () => cloud('sync');
+  $('#pOn').onclick = () => cloud('playit');
+  $('#pOff').onclick = () => cloud('playit/forget');
 }
 
 async function login(pin) {
@@ -216,7 +232,6 @@ function enter() {
 
 async function start() {
   wireCommon();
-  filesInit();
   serversInit();
   $('#loginForm').onsubmit = e => {
     e.preventDefault();

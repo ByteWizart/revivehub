@@ -1,27 +1,19 @@
 package app.reviva.hub
 
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.os.Build
-import android.util.LruCache
 import fi.iki.elonen.NanoHTTPD
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FilterInputStream
 import java.io.InputStream
-import java.io.PipedInputStream
-import java.io.PipedOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.security.MessageDigest
 import java.util.UUID
-import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
 
 /** Painel web na rede local. Tudo (menos a página) exige o token obtido com o PIN. */
 class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD(cfg.port) {
@@ -30,10 +22,6 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
     private var fails = 0
     private var lockUntil = 0L
     private val assets = HashMap<String, ByteArray>()
-    private val thumbs = object : LruCache<String, ByteArray>(2 * 1024 * 1024) {
-        override fun sizeOf(key: String, value: ByteArray) = value.size
-    }
-
     /** Comprime só texto curto. Comprimir o streaming da IA segurava a resposta até o fim. */
     override fun useGzipWhenAccepted(r: Response): Boolean {
         val m = r.mimeType?.lowercase() ?: return false
@@ -61,7 +49,7 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
             when (uri) {
                 "/", "/index.html" -> return asset("index.html", "text/html; charset=utf-8")
                 "/app.css" -> return asset("app.css", "text/css; charset=utf-8")
-                "/app.js", "/files.js", "/servers.js" -> return asset(uri.substring(1), "text/javascript; charset=utf-8")
+                "/app.js", "/servers.js" -> return asset(uri.substring(1), "text/javascript; charset=utf-8")
                 "/logo.png" -> return asset("logo.png", "image/png")
                 "/simples", "/simples/" -> return asset("simple.html", "text/html; charset=utf-8")
             }
@@ -71,7 +59,7 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
         return when {
             uri == "/api/status" && s.method == Method.GET -> json(200, status())
             uri == "/api/config" && s.method == Method.POST -> { saveConfig(body(s)); json(200, status()) }
-            uri == "/api/files" || uri.startsWith("/api/files/") -> files(s, uri)
+            uri.startsWith("/api/cloud/") -> cloud(s, uri)
             uri.startsWith("/api/mc/") -> minecraft(s, Mc, uri.removePrefix("/api/mc/"))
             else -> json(404, err("não encontrado"))
         }
@@ -122,7 +110,6 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
     }
 
     private val tokenInQuery = setOf(
-        "/api/files/download", "/api/files/preview", "/api/files/thumb", "/api/files/zip",
         "/api/mc/backups/download", "/api/mc/world/download"
     )
 
@@ -148,8 +135,6 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
             .put("diskFreeMb", fs.root.usableSpace / 1048576L)
             .put("cores", Runtime.getRuntime().availableProcessors())
             .put("paused", HubState.paused)
-            .put("filesEnabled", cfg.filesEnabled)
-            .put("filesRoot", fs.root.path)
             .put("battery", JSONObject().put("level", b.level).put("tempC", b.tempC).put("charging", b.charging))
             .put("services", JSONObject()
                 .put("mc", service(Mc.state, Mc.label()))
@@ -165,6 +150,8 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
                 .put("mcAutoStart", cfg.mcAutoStart)
 )
             .put("remote", RemoteAccess.statusJson())
+            .put("cloud", CloudSync.statusJson())
+            .put("playit", Playit.statusJson())
     }
 
     private fun saveConfig(o: JSONObject) {
@@ -179,7 +166,6 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
         if (o.has("tempLimitC")) cfg.tempLimitC = o.getInt("tempLimitC").coerceIn(35, 60)
         if (o.has("minBatteryPct")) cfg.minBatteryPct = o.getInt("minBatteryPct").coerceIn(0, 50)
         if (o.has("keepAwake")) cfg.keepAwake = o.getBoolean("keepAwake")
-        if (o.has("filesEnabled")) cfg.filesEnabled = o.getBoolean("filesEnabled")
         if (o.has("autoStartHub")) cfg.autoStartHub = o.getBoolean("autoStartHub")
         if (o.has("mcAutoStart")) cfg.mcAutoStart = o.getBoolean("mcAutoStart")
         var remoteChanged = false
@@ -189,49 +175,27 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
 
     private fun err(m: String) = JSONObject().put("erro", m)
 
-    private fun files(s: IHTTPSession, uri: String): Response {
-        if (!cfg.filesEnabled) return json(403, err("servidor de arquivos desligado"))
-        return when {
-            uri == "/api/files" && s.method == Method.GET ->
-                fs.list(param(s, "path"))?.let { json(200, it) } ?: json(404, err("pasta inválida"))
-            uri == "/api/files/download" && s.method == Method.GET -> download(s, true)
-            uri == "/api/files/preview" && s.method == Method.GET -> download(s, false)
-            uri == "/api/files/thumb" && s.method == Method.GET -> thumb(param(s, "path"))
-            uri == "/api/files/zip" && s.method == Method.GET -> zip(param(s, "path"))
-            uri == "/api/files/text" && s.method == Method.GET -> {
-                val txt = fs.readTextPreview(param(s, "path")) ?: return json(404, err("arquivo não encontrado"))
-                json(200, JSONObject().put("text", txt))
+    private fun cloud(s: IHTTPSession, uri: String): Response {
+        if (s.method != Method.POST) return json(404, err("não encontrado"))
+        return try {
+            val b = body(s)
+            when (uri) {
+                "/api/cloud/connect" -> CloudSync.connect(b.optString("clientId"), b.optString("clientSecret"))
+                "/api/cloud/disconnect" -> CloudSync.disconnect()
+                "/api/cloud/sync" -> Mc.syncNow()
+                "/api/cloud/playit" -> Playit.claim()
+                "/api/cloud/playit/forget" -> Playit.forget()
+                else -> return json(404, err("não encontrado"))
             }
-            uri == "/api/files/upload" && s.method == Method.PUT ->
-                if (fs.saveStream(param(s, "path"), param(s, "name"), s.inputStream, length(s))) json(200, JSONObject().put("ok", true))
-                else json(400, err("falha ao salvar (verifique o nome e o espaço livre)"))
-            s.method == Method.POST -> {
-                val b = body(s)
-                val ok = when (uri) {
-                    "/api/files/mkdir" -> fs.mkdir(b.optString("path"), b.optString("name"))
-                    "/api/files/delete" -> fs.delete(b.optString("path"))
-                    "/api/files/rename" -> fs.rename(b.optString("path"), b.optString("name"))
-                    "/api/files/copy" -> fs.transfer(b.optString("path"), b.optString("to"), false)
-                    "/api/files/move" -> fs.transfer(b.optString("path"), b.optString("to"), true)
-                    else -> false
-                }
-                if (ok) json(200, JSONObject().put("ok", true)) else json(400, err("não foi possível concluir a operação"))
-            }
-            else -> json(404, err("não encontrado"))
+            json(200, status())
+        } catch (e: Exception) {
+            json(400, err(e.message ?: "erro"))
         }
     }
 
     private fun attachment(r: Response, name: String) {
         val enc = URLEncoder.encode(name, "UTF-8").replace("+", "%20")
         r.addHeader("Content-Disposition", "attachment; filename*=UTF-8''$enc")
-    }
-
-    private fun download(s: IHTTPSession, attach: Boolean): Response {
-        val f = fs.resolve(param(s, "path"))
-        if (f == null || !f.isFile) return json(404, err("arquivo não encontrado"))
-        val mime = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(f.extension.lowercase())
-            ?: "application/octet-stream"
-        return serveFile(s, f, mime, attach)
     }
 
     /** Envia um arquivo com suporte a Range (permite avançar vídeos e músicas). */
@@ -262,58 +226,6 @@ class WebPanel(private val ctx: Context, private val cfg: HubConfig) : NanoHTTPD
         r.addHeader("X-Content-Type-Options", "nosniff")
         if (mime != "application/pdf") r.addHeader("Content-Security-Policy", "sandbox")
         if (attach) attachment(r, f.name)
-        return r
-    }
-
-    private fun thumb(rel: String): Response {
-        val f = fs.resolve(rel)
-        if (f == null || !f.isFile) return json(404, err("arquivo não encontrado"))
-        val key = f.path + ":" + f.lastModified()
-        val bytes = thumbs.get(key) ?: synchronized(thumbs) {
-            val o = BitmapFactory.Options()
-            o.inJustDecodeBounds = true
-            BitmapFactory.decodeFile(f.path, o)
-            if (o.outWidth <= 0 || o.outHeight <= 0) return json(415, err("imagem inválida"))
-            var sample = 1
-            while (maxOf(o.outWidth, o.outHeight) / (sample * 2) >= 160) sample *= 2
-            o.inJustDecodeBounds = false
-            o.inSampleSize = sample
-            val bmp = BitmapFactory.decodeFile(f.path, o) ?: return json(415, err("imagem inválida"))
-            val out = ByteArrayOutputStream()
-            bmp.compress(Bitmap.CompressFormat.PNG, 90, out)
-            bmp.recycle()
-            out.toByteArray().also { thumbs.put(key, it) }
-        }
-        val r = newFixedLengthResponse(Response.Status.OK, "image/png", ByteArrayInputStream(bytes), bytes.size.toLong())
-        r.addHeader("Cache-Control", "private, max-age=3600")
-        return r
-    }
-
-    /** Baixa uma pasta como .zip, gerado enquanto é enviado. */
-    private fun zip(rel: String): Response {
-        val d = fs.resolve(rel)
-        if (d == null || !d.isDirectory) return json(404, err("pasta não encontrada"))
-        val input = PipedInputStream(65536)
-        val output = PipedOutputStream(input)
-        Thread {
-            try {
-                ZipOutputStream(output).use { z ->
-                    z.setLevel(1)
-                    for (file in d.walkTopDown()) {
-                        if (!file.isFile) continue
-                        // Atalhos que apontam para fora da pasta compartilhada ficam de fora.
-                        if (fs.resolve(file.absolutePath.removePrefix(fs.root.absolutePath)) == null) continue
-                        z.putNextEntry(ZipEntry(file.relativeTo(d).path))
-                        FileInputStream(file).use { it.copyTo(z) }
-                        z.closeEntry()
-                    }
-                }
-            } catch (_: Exception) {
-                // download cancelado pelo navegador
-            }
-        }.start()
-        val r = newChunkedResponse(Response.Status.OK, "application/zip", input)
-        attachment(r, d.name + ".zip")
         return r
     }
 

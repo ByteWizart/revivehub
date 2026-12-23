@@ -8,7 +8,11 @@ android {
     ndkVersion = "27.2.12479018"
     // Só existe para o APK levar a libc++_shared.so, exigida pelo Java baixado para o Minecraft.
     externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt") } }
+    buildFeatures { buildConfig = true }
     defaultConfig {
+        // Opcional: segredos do repositório, para o APK já sair com o cliente OAuth.
+        buildConfigField("String", "GOOGLE_CLIENT_ID", "\"${System.getenv("GOOGLE_CLIENT_ID") ?: ""}\"")
+        buildConfigField("String", "GOOGLE_CLIENT_SECRET", "\"${System.getenv("GOOGLE_CLIENT_SECRET") ?: ""}\"")
         applicationId = "app.reviva.hub"
         minSdk = 21
         // targetSdk 28 de propósito: permite executar binários dos servidores (etapas 2-4) no Android 10+

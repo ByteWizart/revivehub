@@ -47,6 +47,8 @@ class GameServer {
 
     fun setup(c: Context) {
         ctx = c.applicationContext
+        CloudSync.setup(ctx)
+        Playit.setup(ctx)
         migrateOldDir()
         if (state == McState.NOT_INSTALLED && installedVersion() != null) state = McState.STOPPED
         Thread({ scheduler() }, "CellHost-McScheduler").apply { isDaemon = true; start() }
@@ -150,7 +152,7 @@ class GameServer {
             .put("ramMb", cfg.ramMb)
             .put("cores", cfg.cores)
             .put("ip", SystemStats.localIp())
-            .put("remoteAddr", RemoteAccess.publicMcAddr ?: "")
+            .put("remoteAddr", Playit.address)
             .put("worldMb", worldMb())
             .put("lastBackup", (backupDir.listFiles() ?: emptyArray<File>())
                 .filter { it.isFile && it.name.startsWith(backupPrefix) && it.name.endsWith(".zip", ignoreCase = true) }
@@ -206,15 +208,7 @@ class GameServer {
         }
         Thread {
             try {
-                if (ctx.filesDir.usableSpace < 450L * 1024 * 1024) throw Exception("pouco espaço livre: são necessários uns 450 MB")
-                JavaRuntime.install(ctx, JavaRuntime.majorFor(version), forceJava) { message = it }
-                dir.mkdirs()
-                if (!Bundle.copy(ctx, "paper-$version.jar", File(dir, "server.jar"))) {
-                    message = "Procurando o Paper $version..."
-                    val build = paperBuild(version)
-                    Net.download(build.first, File(dir, "server.jar"), build.second) { d, t -> message = "Baixando o servidor: " + Net.pct(d, t) }
-                }
-                prefs.edit().putString("version", version).apply()
+                fetchServer(version, forceJava)
                 writeDefaultProps()
                 message = ""
                 state = McState.STOPPED
@@ -224,6 +218,105 @@ class GameServer {
                 state = if (installedVersion() != null) McState.STOPPED else McState.NOT_INSTALLED
             }
         }.start()
+    }
+
+    private fun fetchServer(version: String, forceJava: Boolean) {
+        if (ctx.filesDir.usableSpace < 450L * 1024 * 1024) throw Exception("pouco espaço livre: são necessários uns 450 MB")
+        JavaRuntime.install(ctx, JavaRuntime.majorFor(version), forceJava) { message = it }
+        dir.mkdirs()
+        if (!Bundle.copy(ctx, "paper-$version.jar", File(dir, "server.jar"))) {
+            message = "Procurando o Paper $version..."
+            val build = paperBuild(version)
+            Net.download(build.first, File(dir, "server.jar"), build.second) { d, t -> message = "Baixando o servidor: " + Net.pct(d, t) }
+        }
+        prefs.edit().putString("version", version).apply()
+    }
+
+    // ---------- nuvem ----------
+    /** Traz do Drive a cópia mais nova e deixa o Java e o Paper da versão dela prontos. */
+    private fun pullFromCloud() {
+        Playit.sync()
+        val version = CloudSync.pull(dir, backupDir) ?: return
+        if (version != installedVersion() || !JavaRuntime.isInstalled(ctx, JavaRuntime.majorFor(version))) fetchServer(version, false)
+        message = ""
+    }
+
+    /** "Sincronizar agora": com o servidor parado, baixa o que há no Drive (ou envia o deste celular). */
+    fun syncNow() {
+        synchronized(startLock) {
+            if (state != McState.NOT_INSTALLED && state != McState.STOPPED && state != McState.ERROR) throw Exception("pare o servidor antes")
+            if (!CloudSync.connected) throw Exception("conecte o Google Drive")
+            state = McState.INSTALLING
+            message = "Sincronizando..."
+        }
+        Thread {
+            var locked = false
+            try {
+                CloudSync.acquire {}
+                locked = true
+                pullFromCloud()
+                val v = installedVersion()
+                if (v != null && (CloudSync.dirty || CloudSync.readJson("estado.json") == null)) {
+                    CloudSync.push(dir, v)
+                    CloudSync.dirty = false
+                }
+                message = CloudSync.status
+            } catch (e: Exception) {
+                message = "Falha ao sincronizar: " + (e.message ?: "erro")
+                addLog("[CellHost] $message")
+            } finally {
+                if (locked) CloudSync.release()
+                state = if (installedVersion() != null) McState.STOPPED else McState.NOT_INSTALLED
+            }
+        }.start()
+    }
+
+    @Volatile private var lockLost = false
+
+    /** Envolve a execução: trava, baixa, roda, envia e libera. */
+    private fun session() {
+        val cloud = CloudSync.connected
+        var ready = false
+        var locked = false
+        lockLost = false
+        try {
+            if (cloud) {
+                message = "Sincronizando com o Drive..."
+                CloudSync.acquire {
+                    lockLost = true
+                    addLog("[CellHost] Outro celular assumiu o servidor. Desligando sem enviar.")
+                    stop()
+                }
+                locked = true
+                pullFromCloud()
+            }
+            ready = true
+            if (!wantRun) { state = McState.STOPPED; return }
+            CloudSync.dirty = true
+            Playit.start()
+            runLoop()
+        } catch (e: Exception) {
+            if (!ready) fail("Não foi possível sincronizar: " + (e.message ?: "erro"))
+        } finally {
+            Playit.stop()
+            val v = installedVersion()
+            if (locked) {
+                if (ready && !lockLost && v != null) {
+                    val end = state
+                    state = McState.STOPPING
+                    try {
+                        CloudSync.push(dir, v)
+                        CloudSync.dirty = false
+                    } catch (e: Exception) {
+                        message = "Não foi possível salvar no Drive: " + (e.message ?: "erro") + ". Use Sincronizar agora."
+                        addLog("[CellHost] $message")
+                    }
+                    state = end
+                }
+                CloudSync.release()
+            }
+            if (state != McState.ERROR) state = McState.STOPPED
+        }
     }
 
     private fun paperBuild(version: String): Pair<String, String?> {
@@ -616,7 +709,7 @@ class GameServer {
             message = ""
             restartNeeded = false
         }
-        Thread { runLoop() }.start()
+        Thread { session() }.start()
     }
 
     private fun alive(p: Process): Boolean = try { p.exitValue(); false } catch (e: IllegalThreadStateException) { true }
@@ -647,7 +740,6 @@ class GameServer {
             try { Thread.sleep(5000) } catch (_: InterruptedException) {}
         }
         startedAt = 0L
-        if (state != McState.ERROR) state = McState.STOPPED
     }
 
     private fun fail(msg: String): Int {
@@ -816,7 +908,7 @@ class GameServer {
     fun restart() {
         Thread {
             stop()
-            for (i in 0 until 90) {
+            for (i in 0 until 1800) {
                 if (state == McState.STOPPED || state == McState.ERROR) break
                 Thread.sleep(1000)
             }
