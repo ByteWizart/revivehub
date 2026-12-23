@@ -279,15 +279,15 @@ object CloudSync {
         }
     }
 
-    /** Baixa a cópia do Drive se ela for mais nova. Devolve a versão do Minecraft, ou null se o Drive está vazio. */
+    /** Baixa a cópia do Drive se ela for mais nova. Devolve a versão do Minecraft e se houve download, ou null se o Drive está vazio. */
     @Synchronized
-    fun pull(dir: File, backups: File): String? {
+    fun pull(dir: File, backups: File): Pair<String, Boolean>? {
         status = "Consultando o Drive..."
         val st = readJson("estado.json")
         if (st == null || !st.has("fileId")) { status = "O Drive ainda está vazio"; return null }
         val rev = st.getLong("rev")
         val version = st.getString("version")
-        if (rev == prefs.getLong("rev", -1) && File(dir, "server.properties").exists()) { status = "Já está atualizado"; return version }
+        if (rev == prefs.getLong("rev", -1) && File(dir, "server.properties").exists()) { status = "Já está atualizado"; return version to false }
         val zip = File(ctx.cacheDir, "nuvem-baixado.zip")
         val fresh = File(dir.parentFile, ".mc-novo")
         try {
@@ -318,9 +318,11 @@ object CloudSync {
                 }
             }
             // O que este celular tinha (e não está na nuvem) é guardado antes de ser substituído.
-            if (File(dir, "server.properties").exists() && (dirty || prefs.getLong("rev", -1) < 0)) {
+            if (File(dir, "server.properties").exists()) {
                 backups.mkdirs()
                 zipDir(dir, File(backups, "antes-do-drive-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".zip"))
+                backups.listFiles()?.filter { it.name.startsWith("antes-do-drive-") }
+                    ?.sortedByDescending { it.name }?.drop(3)?.forEach { it.delete() }
             }
             for (n in skip) File(dir, n).takeIf { it.exists() }?.renameTo(File(fresh, n))
             val trash = File(dir.parentFile, ".mc-velho")
@@ -331,7 +333,7 @@ object CloudSync {
             prefs.edit().putLong("rev", rev).apply()
             dirty = false
             status = "Servidor baixado do Drive"
-            return version
+            return version to true
         } finally {
             zip.delete()
             fresh.deleteRecursively()

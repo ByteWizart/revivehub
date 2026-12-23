@@ -62,7 +62,7 @@ object Playit {
                             secret = x.getJSONObject("data").getString("secret_key")
                             status = "playit.gg vinculado. Crie um túnel Minecraft Java no site."
                             share()
-                            if (running) { stop(); start() }
+                            if (running || Mc.active) { stop(); start() }
                             break
                         }
                     }

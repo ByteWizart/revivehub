@@ -237,7 +237,7 @@ class MainActivity : Activity() {
             !cfg.remoteEnabled -> "Sem conta e sem mexer no roteador."
             !on -> "Liga junto com o hub."
             RemoteAccess.publicUrl != null ->
-                "Site dos amigos: " + RemoteAccess.publicUrl + "/simples" + (RemoteAccess.publicMcAddr?.let { "\nMinecraft: $it" } ?: "") + "\n(toque para copiar o link do site)"
+                "Site dos amigos: " + RemoteAccess.publicUrl + "/simples" + (Playit.address.ifEmpty { null }?.let { "\nMinecraft: $it" } ?: "") + "\n(toque para copiar o link do site)"
             else -> RemoteAccess.statusText
         }
         toggle.text = if (on) "Parar hub" else "Iniciar hub"

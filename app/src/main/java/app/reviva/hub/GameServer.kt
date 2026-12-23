@@ -234,11 +234,12 @@ class GameServer {
 
     // ---------- nuvem ----------
     /** Traz do Drive a cópia mais nova e deixa o Java e o Paper da versão dela prontos. */
-    private fun pullFromCloud() {
+    private fun pullFromCloud(): Boolean {
         Playit.sync()
-        val version = CloudSync.pull(dir, backupDir) ?: return
+        val (version, downloaded) = CloudSync.pull(dir, backupDir) ?: return false
         if (version != installedVersion() || !JavaRuntime.isInstalled(ctx, JavaRuntime.majorFor(version))) fetchServer(version, false)
         message = ""
+        return downloaded
     }
 
     /** "Sincronizar agora": com o servidor parado, baixa o que há no Drive (ou envia o deste celular). */
@@ -254,9 +255,9 @@ class GameServer {
             try {
                 CloudSync.acquire {}
                 locked = true
-                pullFromCloud()
+                val downloaded = pullFromCloud()
                 val v = installedVersion()
-                if (v != null && (CloudSync.dirty || CloudSync.readJson("estado.json") == null)) {
+                if (v != null && !downloaded) {
                     CloudSync.push(dir, v)
                     CloudSync.dirty = false
                 }
@@ -272,6 +273,7 @@ class GameServer {
     }
 
     @Volatile private var lockLost = false
+    @Volatile private var inSession = false
 
     /** Envolve a execução: trava, baixa, roda, envia e libera. */
     private fun session() {
@@ -279,6 +281,7 @@ class GameServer {
         var ready = false
         var locked = false
         lockLost = false
+        inSession = true
         try {
             if (cloud) {
                 message = "Sincronizando com o Drive..."
@@ -316,6 +319,7 @@ class GameServer {
                 CloudSync.release()
             }
             if (state != McState.ERROR) state = McState.STOPPED
+            inSession = false
         }
     }
 
@@ -847,7 +851,7 @@ class GameServer {
         wantRun = false
         val p = proc
         if (p == null) {
-            if (state == McState.STARTING) state = McState.STOPPED
+            if (state == McState.STARTING && !inSession) state = McState.STOPPED
             return
         }
         state = McState.STOPPING
